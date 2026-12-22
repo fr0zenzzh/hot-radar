@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="description" content="12个平台人气榜实时聚合，每榜前20，多平台共振与龙虎榜一眼看清">
+<meta name="description" content="12个平台人气榜实时聚合，每榜前20，多平台共振、龙虎榜与热门股异动一眼看清">
 <title>突然空闲热点雷达</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -50,11 +50,6 @@
   .flat { color:#6e6e73; font-weight:600; }
   .heat { color:#6e6e73; font-variant-numeric:tabular-nums; }
   .boards { color:#6e6e73; white-space:normal; font-size:12px; }
-  .pianli { font-variant-numeric:tabular-nums; font-weight:600; color:#3a3a3c; }
-  .pianli .rule { color:#6e6e73; font-weight:500; font-size:11px; margin-left:6px; }
-  .pianli.hot { color:#d70015; }
-  .pianli.warn { color:#c2410c; }
-  .pianli.none { color:#6e6e73; font-weight:500; }
   .cnt { font-weight:700; color:#0062ce; }
   .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
   @media (max-width:1200px){ .grid{ grid-template-columns:repeat(3,1fr);} }
@@ -93,6 +88,16 @@
   .seatbox table td, .seatbox table th { padding-left:14px; }
   .seatname { white-space:normal; font-weight:500; }
   .idtype { display:inline-block; padding:0 6px; border-radius:5px; font-size:11px; background:rgba(120,120,128,.14); color:#3a3a3c; margin-left:6px; white-space:nowrap; }
+  .yd-sec { overflow:hidden; margin-bottom:16px; }
+  .yd-head { display:flex; align-items:center; gap:8px; padding:12px 16px; font-size:15px; font-weight:700; }
+  .yd-head .cnt2 { margin-left:auto; font-size:11px; font-weight:500; opacity:.75; }
+  .yd table td, .yd table th { padding-left:14px; }
+  .yd .topic { color:#6e6e73; font-size:12px; white-space:normal; min-width:130px; }
+  .yd .tip { color:#6e6e73; font-size:12px; white-space:normal; min-width:180px; }
+  .tagmon { display:inline-block; padding:0 6px; border-radius:5px; font-size:11px; font-weight:600; background:#fee2e2; color:#991b1b; margin-left:6px; white-space:nowrap; }
+  .space { font-variant-numeric:tabular-nums; font-weight:700; color:#3a3a3c; }
+  .space.hot { color:#d70015; }
+  .space.warn { color:#c2410c; }
   .hidden { display:none !important; }
   header.card { flex-wrap:wrap; }
   .searchbox { flex-wrap:wrap; }
@@ -116,6 +121,8 @@
     .tablewrap { overflow-x:auto; }
     .resonance table { min-width:680px; }
     .lh table { min-width:760px; }
+    .yd table { min-width:820px; }
+    .yd-sec { margin-bottom:12px; }
     .resonance td, .resonance th { padding-left:12px; }
     th { padding:7px 6px 5px; }
     td { padding:6px; }
@@ -145,6 +152,7 @@
   <div class="tabs">
     <button id="tabHot" class="on">热点榜</button>
     <button id="tabLonghu">龙虎榜</button>
+    <button id="tabYidong">热门股异动</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -178,7 +186,10 @@
   <div id="lhBody"><div class="loading">打开页签后加载…</div></div>
 </section>
 </div>
-<div class="foot">网页版点股票打开东方财富网页行情并复制代码，联动电脑上的行情软件请用桌面版 · 热点榜每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="yidongPage" class="hidden">
+  <div id="ydBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
+<div class="foot">网页版点股票打开东方财富网页行情并复制代码，联动电脑上的行情软件请用桌面版 · 热点榜与热门股异动每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -191,7 +202,6 @@ const PALETTE = [
   ["#fef3c7","#78350f","#b45309"], ["#fee2e2","#991b1b","#dc2626"]
 ];
 let DATA = null, query = "", refreshing = false, toastTimer = null;
-let PIANLI = {}; // 代码 -> {space, rule}，开盘啦热门股异动空间，没有的票不在里面
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -228,12 +238,6 @@ function linkStock(code, name){
   }
 }
 
-function pianliCell(code){
-  const p = PIANLI[code];
-  if (!p || !isFinite(p.space)) return '<span class="pianli none">—</span>';
-  const cls = p.space <= 5 ? " hot" : (p.space <= 15 ? " warn" : "");
-  return `<span class="pianli${cls}">${p.space.toFixed(2)}%<span class="rule">${esc(p.rule)}</span></span>`;
-}
 function render(){
   if (!DATA) return;
   const st = $("status");
@@ -245,10 +249,10 @@ function render(){
   // 共振
   const res = DATA.resonance.filter(match);
   $("resBody").innerHTML = res.length ? `<div class="tablewrap"><table>
-    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th class="num">异动空间</th><th>概念题材</th></tr></thead>
+    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th>概念题材</th></tr></thead>
     <tbody>${res.map((r,i)=>`<tr class="row" data-code="${esc(r.code)}" data-name="${esc(r.name)}">
       <td>${rankBadge(i+1)}</td><td class="name">${esc(r.name)}</td><td class="code">${esc(r.code)}</td>
-      <td class="num">${chg(r.change)}</td><td class="num">${pianliCell(r.code)}</td><td class="boards">${esc(r.theme || "—")}</td></tr>`).join("")}
+      <td class="num">${chg(r.change)}</td><td class="boards">${esc(r.theme || "—")}</td></tr>`).join("")}
     </tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   // 榜单
   $("grid").innerHTML = DATA.boards.map((b,i)=>{
@@ -324,16 +328,7 @@ async function refresh(manual){
   $("refreshBtn").disabled = true;
   $("refreshBtn").textContent = "刷新中…";
   try {
-    // 异动空间并行拉，拉不到不影响榜单（那列显示 —）
-    const pianliP = fetchJSON("/api/pianli").then(j => {
-      const m = {};
-      (j.List || []).forEach(row => {
-        if (Array.isArray(row) && row[0]) m[String(row[0])] = { space: +row[6], rule: String(row[2] || "") };
-      });
-      if (Object.keys(m).length) PIANLI = m;
-    }).catch(() => {});
     const payload = await fetchJSON("/api/hot-sources");
-    await pianliP;
     if (!Array.isArray(payload.sources) || !payload.sources.length) throw new Error("接口返回空数据");
     const boards = toBoards(payload);
     DATA = {
@@ -449,32 +444,115 @@ async function loadLonghu(date, force){
     $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div>`;
   } finally { lhLoading = false; }
 }
-function showTab(longhu){
-  $("tabHot").className = longhu ? "" : "on";
-  $("tabLonghu").className = longhu ? "on" : "";
-  $("hotPage").className = longhu ? "hidden" : "";
-  $("longhuPage").className = longhu ? "" : "hidden";
-  if (longhu && !lhLoaded) loadLonghu("");
+// ---- 热门股异动 ----
+let YD = null, ydLoaded = false, ydLoading = false, currentTab = "hot";
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
+const pct = v => isFinite(v) ? v.toFixed(2) + "%" : "—";
+function spaceCell(v){
+  if (!isFinite(v)) return '<span class="flat">—</span>';
+  if (v <= 0) return '<span class="space hot">已触发</span>';
+  const cls = v <= 5 ? " hot" : (v <= 15 ? " warn" : "");
+  return `<span class="space${cls}">+${v.toFixed(2)}%</span>`;
 }
-$("tabHot").onclick = () => showTab(false);
-$("tabLonghu").onclick = () => showTab(true);
+function ydSection(idx, title, count, head, rows){
+  const [bg, fg] = PALETTE[idx % PALETTE.length];
+  const body = rows ? `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`
+    : '<div class="empty">暂无数据</div>';
+  return `<section class="card yd-sec yd">
+    <div class="yd-head" style="background:${bg};color:${fg}">${title}<span class="cnt2">${count} 只</span></div>
+    ${body}</section>`;
+}
+const ydMatch = r => !query || String(r[1] || "").includes(query) || String(r[0] || "").includes(query);
+function renderYidong(){
+  if (!YD) return;
+  if (YD.error) { $("ydBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(YD.error)}</div></div>`; return; }
+  const hot = YD.hot.filter(ydMatch).slice().sort((a,b) => (num(a[6]) || 1e9) - (num(b[6]) || 1e9));
+  const hotRows = hot.map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+    <td class="code">${esc(r[0])}</td>
+    <td class="name">${esc(r[1])}${r[9] == 1 ? '<span class="tagmon">重点监控</span>' : ""}</td>
+    <td>${esc(r[2] || "—")}</td><td class="num">${chg(num(r[3]))}</td>
+    <td class="num money">${pct(num(r[4]))}</td><td>${esc(r[5] || r[10] || "—")}</td>
+    <td class="num">${spaceCell(num(r[6]))}</td><td class="num money">${pct(num(r[7]))}</td>
+    <td class="topic">${esc(r[8] || "—")}</td></tr>`).join("");
+  const idxRows = YD.index.filter(ydMatch).map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+    <td class="code">${esc(r[0])}</td><td class="name">${esc(r[1])}</td>
+    <td>${+r[2] === 0 ? "当日" : (+r[2] === 1 ? "次日" : "—")}</td>
+    <td class="tip">${esc(r[3] || "—")}</td><td class="num money">${pct(num(r[6]))}</td>
+    <td class="tip">${esc(r[7] || "—")}</td><td class="num money">${pct(num(r[8]))}</td>
+    <td class="num money">${isFinite(num(r[11])) ? num(r[11]).toFixed(2) : "—"}</td>
+    <td>${esc(r[12] || "—")}</td></tr>`).join("");
+  const manyRows = YD.many.filter(ydMatch).map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+    <td class="code">${esc(r[0])}</td><td class="name">${esc(r[1])}</td>
+    <td class="tip">${esc(r[3] || "—")}</td><td class="num money">${pct(num(r[6]))}</td>
+    <td class="num money">${isFinite(num(r[7])) ? num(r[7]).toFixed(2) : "—"}</td>
+    <td class="num money">${pct(num(r[8]))}</td><td class="num">${chg(num(r[10]))}</td></tr>`).join("");
+  const zdjkRows = YD.zdjk.filter(ydMatch).map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+    <td class="code">${esc(r[0])}</td><td class="name">${esc(r[1])}</td>
+    <td>${esc(r[2] || "—")}</td><td>${esc(r[3] || "—")}</td>
+    <td class="num money">${isFinite(num(r[6])) ? num(r[6]) + " 个交易日" : "—"}</td>
+    <td class="num">${chg(num(r[7]))}</td>
+    <td class="num money">${isFinite(num(r[8])) ? num(r[8]).toFixed(2) : "—"}</td></tr>`).join("");
+  $("ydBody").innerHTML =
+    ydSection(1, "热门股偏离值", hot.length,
+      '<th>代码</th><th>名称</th><th>规则</th><th class="num">涨幅</th><th class="num">偏离值</th><th>形态</th><th class="num">当日触发偏离值空间</th><th class="num">触发涨幅</th><th>题材</th>', hotRows) +
+    ydSection(5, "严重异动提醒", YD.index.filter(ydMatch).length,
+      '<th>代码</th><th>名称</th><th>时机</th><th>规则</th><th class="num">偏离值</th><th>提示</th><th class="num">触发涨幅</th><th class="num">触发价</th><th>状态</th>', idxRows) +
+    ydSection(3, "多次异动个股", YD.many.filter(ydMatch).length,
+      '<th>代码</th><th>名称</th><th>异动情况</th><th class="num">偏离值</th><th class="num">触发价</th><th class="num">触发涨幅</th><th class="num">涨幅</th>', manyRows) +
+    ydSection(8, "重点监控股票", YD.zdjk.filter(ydMatch).length,
+      '<th>代码</th><th>名称</th><th>监控开始</th><th>监控结束</th><th class="num">剩余</th><th class="num">涨幅</th><th class="num">参考价</th>', zdjkRows);
+  document.querySelectorAll("#yidongPage tr.row").forEach(tr =>
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+}
+async function loadYidong(force){
+  if (ydLoading || (ydLoaded && !force)) return;
+  ydLoading = true;
+  if (!ydLoaded) $("ydBody").innerHTML = '<div class="card"><div class="loading">正在拉异动数据…</div></div>';
+  try {
+    const types = ["hot", "index", "many", "zdjk"];
+    const res = await Promise.all(types.map(t =>
+      fetchJSON("/api/yidong?type=" + t).then(j => j.List || []).catch(() => null)));
+    if (res.every(r => r === null)) throw new Error("异动数据没拉到，稍后重试");
+    YD = { hot: res[0] || [], index: res[1] || [], many: res[2] || [], zdjk: res[3] || [], error: "" };
+    ydLoaded = true;
+    renderYidong();
+  } catch(e){
+    if (!ydLoaded) $("ydBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
+  } finally { ydLoading = false; }
+}
+function showTab(tab){
+  currentTab = tab;
+  $("tabHot").className = tab === "hot" ? "on" : "";
+  $("tabLonghu").className = tab === "longhu" ? "on" : "";
+  $("tabYidong").className = tab === "yidong" ? "on" : "";
+  $("hotPage").className = tab === "hot" ? "" : "hidden";
+  $("longhuPage").className = tab === "longhu" ? "" : "hidden";
+  $("yidongPage").className = tab === "yidong" ? "" : "hidden";
+  if (tab === "longhu" && !lhLoaded) loadLonghu("");
+  if (tab === "yidong") loadYidong(false);
+}
+$("tabHot").onclick = () => showTab("hot");
+$("tabLonghu").onclick = () => showTab("longhu");
+$("tabYidong").onclick = () => showTab("yidong");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
 $("lhLatest").onclick = () => loadLonghu("");
 
 $("refreshBtn").onclick = () => {
-  if (!$("longhuPage").classList.contains("hidden")) {
+  if (currentTab === "longhu") {
     loadLonghu($("lhDate").value || "", true);
+  } else if (currentTab === "yidong") {
+    loadYidong(true).then(() => toast("已刷新"));
   } else {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); };
 refresh(false);
-let timer = setInterval(() => refresh(false), 30000);
+let timer = setInterval(() => { refresh(false); if (currentTab === "yidong") loadYidong(true); }, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); timer = setInterval(() => refresh(false), 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); timer = setInterval(() => { refresh(false); if (currentTab === "yidong") loadYidong(true); }, 30000); }
 });
 </script>
 </body>

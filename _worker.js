@@ -2,12 +2,18 @@
 // 拖拽上传不支持 functions 文件夹，但支持 _worker.js，所以转发逻辑放这里，这个文件不能少。
 // GET /api/hot-sources      -> 热点榜上游接口，边缘缓存 15 秒
 // GET /api/hot-money-radar  -> 龙虎榜上游接口（可带 ?date=YYYY-MM-DD），边缘缓存 1 小时，历史日期 7 天
-// GET /api/pianli           -> 开盘啦热门股异动偏离值空间，边缘缓存 30 秒
+// GET /api/yidong?type=hot|index|many|zdjk -> 热门股异动四类名单，边缘缓存 30 秒
 // 其余请求交给静态资源。上游是未公开接口、无跨域支持，靠这里转发+缓存，不要改成高频刷新。
 const HOT_UPSTREAM = "https://ashareradar.com/api/hot-sources";
 const LONGHU_UPSTREAM = "https://ashareradar.com/api/hot-money-radar";
-const PIANLI_UPSTREAM =
-  "https://apphq.longhuvip.com/w1/api/index.php?c=StockBidYiDong&apiv=w34&PhoneOSNew=1&VerSion=5.15.0.2&Token=0&UserID=0&a=GetPianLiZhi_Hot";
+const YIDONG_BASE =
+  "https://apphq.longhuvip.com/w1/api/index.php?c=StockBidYiDong&apiv=w34&PhoneOSNew=1&VerSion=5.15.0.2&Token=0&UserID=0&a=";
+const YIDONG_METHODS = {
+  hot: "GetPianLiZhi_Hot",
+  index: "GetPianLiZhi_Index",
+  many: "GetPianLiZhi_Many",
+  zdjk: "GetYDTP_ZDJK_Today",
+};
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -32,15 +38,18 @@ export default {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       return handleLonghu(request, url, ctx);
     }
-    if (url.pathname === "/api/pianli") {
+    if (url.pathname === "/api/yidong") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const type = url.searchParams.get("type") || "";
+      const method = YIDONG_METHODS[type];
+      if (!method) return json({ error: "参数不对：type 只能是 hot/index/many/zdjk" }, 400);
       return proxy(request, ctx, {
-        upstream: PIANLI_UPSTREAM,
-        // 开盘啦接口按 UA 过滤，浏览器 UA 返回空数据，必须带 App 的 UA
+        upstream: YIDONG_BASE + method,
+        // 上游接口按 UA 过滤，浏览器 UA 返回空数据，必须带 App 的 UA
         ua: "okhttp/3.12.0",
         cacheSeconds: 30,
         staleSeconds: 60,
-        cachePath: "/api/pianli",
+        cachePath: "/api/yidong?type=" + type,
         check: (data) =>
           Array.isArray(data.List) ? null : "数据源返回的异动数据不完整",
         skipCache: (data) => !data.List.length,
