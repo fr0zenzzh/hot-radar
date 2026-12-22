@@ -5,6 +5,7 @@ compatibility_date = "2026-12-22"
 [assets]
 directory = "."
 binding = "ASSETS"
+run_worker_first = ["/", "/index.html", "/stats", "/api/*"]
 
 [[durable_objects.bindings]]
 name = "AUTH"
@@ -13,4 +14,3 @@ class_name = "AuthStore"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["AuthStore"]
-run_worker_first = ["/", "/index.html", "/stats", "/api/*"]
