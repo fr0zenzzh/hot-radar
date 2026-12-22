@@ -338,7 +338,7 @@
 <section class="card resonance">
   <div class="res-head comp-head">
     <span class="t">综合人气榜</span>
-    <span class="d" id="compMeta">八家平台名次折算得分 · 点股票复制代码</span>
+    <span class="d" id="compMeta">八家平台名次折算得分</span>
     <div class="comp-limits" id="compLimits">
       <button data-limit="50" class="on">50</button>
       <button data-limit="100">100</button>
@@ -375,7 +375,7 @@
 <div id="yidongPage" class="hidden">
   <div id="ydBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">网页版点股票只复制代码，联动电脑上的行情软件请用桌面版 · 综合人气榜与异动提醒每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div class="foot">双击股票名称联动电脑上的行情软件（桌面版） · 综合人气榜与异动提醒每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -406,18 +406,9 @@ function toast(msg, bad){
   toastTimer = setTimeout(() => t.className = "", 3600);
 }
 
-// 网页版点股票：只复制代码，不打开任何外部网页（联动电脑上的行情软件是桌面版的事，
-// 桌面版在捕获阶段拦截 tr.row 点击走本地联动，不受这里影响）
-function linkStock(code, name){
-  if (!/^\d{6}$/.test(code || "")) return;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(code)
-      .then(() => toast(`${name}（${code}）代码已复制`))
-      .catch(() => toast(`${name}（${code}）`));
-  } else {
-    toast(`${name}（${code}）`);
-  }
-}
+// 双击股票名称联动：桌面版在捕获阶段拦截 tr.row 双击走本地联动；
+// 网页版单击/双击不复制代码、不打开任何外部网页
+function linkStock(code, name){}
 
 function render(){
   if (!DATA) return;
@@ -425,12 +416,12 @@ function render(){
   if (DATA.error) {
     st.innerHTML = `已更新 ${esc(DATA.time)} · 每30秒自动刷新 · <span class="err">本次拉取失败：${esc(DATA.error)}（显示上次数据）</span>`;
   } else {
-    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新 · 点股票复制代码`;
+    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新 · 双击股票名称联动`;
   }
   // 综合人气榜
   const all = DATA.composite.filter(match);
   const rows = compLimit ? all.slice(0, compLimit) : all;
-  $("compMeta").textContent = `八家平台名次折算得分 · 共 ${all.length} 只${query ? "（搜索结果）" : ""}，显示 ${rows.length} 只 · 点股票复制代码`;
+  $("compMeta").textContent = `八家平台名次折算得分 · 共 ${all.length} 只${query ? "（搜索结果）" : ""}，显示 ${rows.length} 只`;
   document.querySelectorAll("#compLimits button").forEach(b =>
     b.className = Number(b.dataset.limit) === compLimit ? "on" : "");
   const platHead = COMP_PLATFORMS.map((pl,i)=>{
