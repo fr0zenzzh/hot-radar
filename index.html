@@ -240,7 +240,7 @@
 <section class="card resonance lh">
   <div class="lh-head">
     <span class="t">龙虎榜</span>
-    <span class="d" id="lhMeta">收盘后披露，一天一更 · 按净买入排序 · 点股票名打开东方财富网页行情，点「席位」展开买卖明细</span>
+    <span class="d" id="lhMeta">收盘后披露，一天一更 · 按净买入排序 · 点股票名打开东方财富网页行情，每只股票下面直接显示买入 / 卖出席位</span>
     <div class="spacer"></div>
     <input type="date" id="lhDate">
     <button id="lhQuery" class="primary">查这一天</button>
@@ -511,7 +511,7 @@ function renderLhStats(){
 function renderLhStocks(){
   const stocks = LH.stocks.filter(s=>lhPeriodOk(s) && lhMatch(s));
   const body = stocks.length ? `<div class="tablewrap"><table>
-    <thead><tr><th style="width:60px">名次</th><th>股票</th><th>代码</th><th>周期</th><th class="num">涨跌幅</th><th class="num">收盘</th><th class="num">换手率</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净买入</th><th class="num">净买占比</th><th>上榜原因</th><th></th></tr></thead>
+    <thead><tr><th style="width:60px">名次</th><th>股票</th><th>代码</th><th>周期</th><th class="num">涨跌幅</th><th class="num">收盘</th><th class="num">换手率</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净买入</th><th class="num">净买占比</th><th>上榜原因</th></tr></thead>
     <tbody>${stocks.map((s)=>{
       const i = LH.stocks.indexOf(s), d = lhDisclosure(s);
       const main = `<tr class="row lhrow" data-i="${i}">
@@ -525,9 +525,8 @@ function renderLhStocks(){
         <td class="num money">${yi(s.buy)}</td><td class="num money">${yi(s.sell)}</td>
         <td class="num money ${netCls(s.netValue)}">${syi(s.netValue)}</td>
         <td class="num money ${netCls(s.netValue)}">${d.DEAL_NET_RATIO!=null?(+d.DEAL_NET_RATIO).toFixed(2)+"%":"--"}</td>
-        <td class="reason">${esc(s.reason)}</td>
-        <td class="expand">${lhOpen===i?"收起 ▲":"席位 ▼"}</td></tr>`;
-      const detail = lhOpen===i ? `<tr class="seatrow"><td colspan="13">${lhDetail(s)}</td></tr>` : "";
+        <td class="reason">${esc(s.reason)}</td></tr>`;
+      const detail = `<tr class="seatrow"><td colspan="12">${lhDetail(s)}</td></tr>`;
       return main + detail;
     }).join("")}</tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   $("lhBody").innerHTML = lhFiltersHtml() + body +
@@ -536,9 +535,7 @@ function renderLhStocks(){
     tr.onclick = e => {
       const link = e.target.closest("[data-link]");
       if (link) { linkStock(link.dataset.link, link.dataset.name); return; }
-      const i = +tr.dataset.i;
-      lhOpen = lhOpen === i ? -1 : i;
-      renderLonghu();
+      // 席位默认全部显示，点行不折叠
     };
   });
   document.querySelectorAll("#lhBody [data-hist]").forEach(b =>
@@ -706,7 +703,7 @@ function renderLonghu(){
     b.onclick = () => { lhSub = b.dataset.lhsub; renderLonghu(); };
   });
   if (LH.error) { $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(LH.error)}</div>`; return; }
-  $("lhMeta").textContent = `${LH.date} 披露 · 共${LH.stocks.length}条上榜披露 · 点股票名打开东方财富网页行情，点「席位」展开明细`;
+  $("lhMeta").textContent = `${LH.date} 披露 · 共${LH.stocks.length}条上榜披露 · 点股票名打开东方财富网页行情，每只股票下面直接显示买入 / 卖出席位`;
   if (LH.date) $("lhDate").value = LH.date;
   renderLhStats();
   if (lhSub === "seats") renderLhSeats();
