@@ -50,6 +50,11 @@
   .flat { color:#6e6e73; font-weight:600; }
   .heat { color:#6e6e73; font-variant-numeric:tabular-nums; }
   .boards { color:#6e6e73; white-space:normal; font-size:12px; }
+  .pianli { font-variant-numeric:tabular-nums; font-weight:600; color:#3a3a3c; }
+  .pianli .rule { color:#6e6e73; font-weight:500; font-size:11px; margin-left:6px; }
+  .pianli.hot { color:#d70015; }
+  .pianli.warn { color:#c2410c; }
+  .pianli.none { color:#6e6e73; font-weight:500; }
   .cnt { font-weight:700; color:#0062ce; }
   .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
   @media (max-width:1200px){ .grid{ grid-template-columns:repeat(3,1fr);} }
@@ -109,7 +114,7 @@
     .res-head .t, .lh-head .t { font-size:16px; }
     .res-head .d, .lh-head .d { font-size:11px; }
     .tablewrap { overflow-x:auto; }
-    .resonance table { min-width:560px; }
+    .resonance table { min-width:680px; }
     .lh table { min-width:760px; }
     .resonance td, .resonance th { padding-left:12px; }
     th { padding:7px 6px 5px; }
@@ -186,6 +191,7 @@ const PALETTE = [
   ["#fef3c7","#78350f","#b45309"], ["#fee2e2","#991b1b","#dc2626"]
 ];
 let DATA = null, query = "", refreshing = false, toastTimer = null;
+let PIANLI = {}; // 代码 -> {space, rule}，开盘啦热门股异动空间，没有的票不在里面
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -222,6 +228,12 @@ function linkStock(code, name){
   }
 }
 
+function pianliCell(code){
+  const p = PIANLI[code];
+  if (!p || !isFinite(p.space)) return '<span class="pianli none">—</span>';
+  const cls = p.space <= 5 ? " hot" : (p.space <= 15 ? " warn" : "");
+  return `<span class="pianli${cls}">${p.space.toFixed(2)}%<span class="rule">${esc(p.rule)}</span></span>`;
+}
 function render(){
   if (!DATA) return;
   const st = $("status");
@@ -233,10 +245,10 @@ function render(){
   // 共振
   const res = DATA.resonance.filter(match);
   $("resBody").innerHTML = res.length ? `<div class="tablewrap"><table>
-    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th>概念题材</th></tr></thead>
+    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th class="num">异动空间</th><th>概念题材</th></tr></thead>
     <tbody>${res.map((r,i)=>`<tr class="row" data-code="${esc(r.code)}" data-name="${esc(r.name)}">
       <td>${rankBadge(i+1)}</td><td class="name">${esc(r.name)}</td><td class="code">${esc(r.code)}</td>
-      <td class="num">${chg(r.change)}</td><td class="boards">${esc(r.theme || "—")}</td></tr>`).join("")}
+      <td class="num">${chg(r.change)}</td><td class="num">${pianliCell(r.code)}</td><td class="boards">${esc(r.theme || "—")}</td></tr>`).join("")}
     </tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   // 榜单
   $("grid").innerHTML = DATA.boards.map((b,i)=>{
@@ -312,7 +324,16 @@ async function refresh(manual){
   $("refreshBtn").disabled = true;
   $("refreshBtn").textContent = "刷新中…";
   try {
+    // 异动空间并行拉，拉不到不影响榜单（那列显示 —）
+    const pianliP = fetchJSON("/api/pianli").then(j => {
+      const m = {};
+      (j.List || []).forEach(row => {
+        if (Array.isArray(row) && row[0]) m[String(row[0])] = { space: +row[6], rule: String(row[2] || "") };
+      });
+      if (Object.keys(m).length) PIANLI = m;
+    }).catch(() => {});
     const payload = await fetchJSON("/api/hot-sources");
+    await pianliP;
     if (!Array.isArray(payload.sources) || !payload.sources.length) throw new Error("接口返回空数据");
     const boards = toBoards(payload);
     DATA = {
