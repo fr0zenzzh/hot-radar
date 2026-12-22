@@ -233,10 +233,10 @@ function render(){
   // 共振
   const res = DATA.resonance.filter(match);
   $("resBody").innerHTML = res.length ? `<div class="tablewrap"><table>
-    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th>上榜数</th><th class="num">涨跌幅</th><th>出现在哪些榜</th></tr></thead>
+    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th>概念题材</th></tr></thead>
     <tbody>${res.map((r,i)=>`<tr class="row" data-code="${esc(r.code)}" data-name="${esc(r.name)}">
       <td>${rankBadge(i+1)}</td><td class="name">${esc(r.name)}</td><td class="code">${esc(r.code)}</td>
-      <td class="cnt">${r.count}个榜</td><td class="num">${chg(r.change)}</td><td class="boards">${esc(r.boards)}</td></tr>`).join("")}
+      <td class="num">${chg(r.change)}</td><td class="boards">${esc(r.theme || "—")}</td></tr>`).join("")}
     </tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   // 榜单
   $("grid").innerHTML = DATA.boards.map((b,i)=>{
@@ -270,19 +270,27 @@ function toBoards(payload){
   return BOARD_ORDER.map(([id, title]) => {
     const items = ((byId[id] && byId[id].items) || []).slice()
       .sort((a,b) => (a.rank || 0) - (b.rank || 0)).slice(0, 20);
-    return { title, items };
+    return { id, title, items };
   });
 }
 function resonanceTop10(boards){
   const m = new Map();
+  // 概念题材只取通达信、淘股吧的真题材，其余榜的 theme 是榜名（如「东方财富人气」），过滤掉
+  const themeOf = (b, it) => {
+    if (b.id !== "tdx" && b.id !== "taoguba") return "";
+    const t = String(it.theme || "").trim();
+    if (!t || /人气|热股|热榜|热搜|飙升/.test(t)) return "";
+    return t;
+  };
   boards.forEach(b => b.items.forEach(it => {
     if (!it.code) return;
     let a = m.get(it.code);
-    if (!a) { a = { code:it.code, name:it.name, count:0, boards:"", change:it.change, rankSum:0 }; m.set(it.code, a); }
+    if (!a) { a = { code:it.code, name:it.name, count:0, theme:"", change:it.change, rankSum:0 }; m.set(it.code, a); }
     a.count++;
     a.rankSum += it.rank || 0;
-    if (a.boards) a.boards += "、";
-    a.boards += b.title.replace(/人气榜$/, "").replace(/榜$/, "");
+    const t = themeOf(b, it);
+    // 通达信题材优先（概念更全），没有再用淘股吧的
+    if (t && (!a.theme || b.id === "tdx")) a.theme = t;
     if (a.change === null || a.change === undefined) a.change = it.change;
   }));
   return [...m.values()]
