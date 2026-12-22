@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="description" content="12个平台人气榜实时聚合，每榜前20，多平台共振、龙虎榜与热门股异动一眼看清">
+<meta name="description" content="12个平台人气榜实时聚合，每榜前20，多平台共振、龙虎榜与异动提醒一眼看清">
 <title>人气雷达 by 空闲</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -172,7 +172,7 @@
   <div class="tabs">
     <button id="tabHot" class="on">热点榜</button>
     <button id="tabLonghu">龙虎榜</button>
-    <button id="tabYidong">热门股异动</button>
+    <button id="tabYidong">异动提醒</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -209,7 +209,7 @@
 <div id="yidongPage" class="hidden">
   <div id="ydBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">网页版点股票打开东方财富网页行情并复制代码，联动电脑上的行情软件请用桌面版 · 热点榜与热门股异动每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div class="foot">网页版点股票打开东方财富网页行情并复制代码，联动电脑上的行情软件请用桌面版 · 热点榜与异动提醒每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -466,63 +466,53 @@ async function loadLonghu(date, force){
     $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div>`;
   } finally { lhLoading = false; }
 }
-// ---- 热门股异动 ----
+// ---- 异动提醒（东财涨停/炸板/跌停/强势池，X看盘式实时列表）----
 let YD = null, ydLoaded = false, ydLoading = false, currentTab = "hot";
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
 const pct = v => isFinite(v) ? v.toFixed(2) + "%" : "—";
-function spaceCell(v){
-  if (!isFinite(v)) return '<span class="flat">—</span>';
-  if (v <= 0) return '<span class="space hot">已触发</span>';
-  const cls = v <= 5 ? " hot" : (v <= 15 ? " warn" : "");
-  return `<span class="space${cls}">+${v.toFixed(2)}%</span>`;
+function fmtTime(v){
+  const n = parseInt(v, 10);
+  if (!isFinite(n) || n <= 0) return "—";
+  const t = String(n).padStart(6, "0");
+  return t.slice(0,2) + ":" + t.slice(2,4) + ":" + t.slice(4,6);
 }
 function ydSection(idx, title, count, head, rows){
   const [bg, fg] = PALETTE[idx % PALETTE.length];
   const body = rows ? `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`
-    : '<div class="empty">暂无数据</div>';
+    : '<div class="empty">暂无数据（非交易时段或今日无此异动）</div>';
   return `<section class="card yd-sec yd">
     <div class="yd-head" style="background:${bg};color:${fg}">${title}<span class="cnt2">${count} 只</span></div>
     ${body}</section>`;
 }
-const ydMatch = r => !query || String(r[1] || "").includes(query) || String(r[0] || "").includes(query);
+const ydMatch = r => !query || String(r.n || "").includes(query) || String(r.c || "").includes(query);
+function ydRow(r, time, type, extra){
+  return `<tr class="row" data-code="${esc(r.c)}" data-name="${esc(r.n)}">
+    <td class="code">${esc(time)}</td><td class="code">${esc(r.c)}</td>
+    <td class="name">${esc(r.n)}</td><td>${esc(type)}</td>
+    <td class="num">${chg(num(r.zdp))}</td><td class="topic">${esc(r.hybk || "—")}</td>${extra || ""}</tr>`;
+}
 function renderYidong(){
   if (!YD) return;
   if (YD.error) { $("ydBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(YD.error)}</div></div>`; return; }
-  const hot = YD.hot.filter(ydMatch).slice().sort((a,b) => (num(a[6]) || 1e9) - (num(b[6]) || 1e9));
-  const hotRows = hot.map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
-    <td class="code">${esc(r[0])}</td>
-    <td class="name">${esc(r[1])}${r[9] == 1 ? '<span class="tagmon">重点监控</span>' : ""}</td>
-    <td>${esc(r[2] || "—")}</td><td class="num">${chg(num(r[3]))}</td>
-    <td class="num money">${pct(num(r[4]))}</td><td>${esc(r[5] || r[10] || "—")}</td>
-    <td class="num">${spaceCell(num(r[6]))}</td><td class="num money">${pct(num(r[7]))}</td>
-    <td class="topic">${esc(r[8] || "—")}</td></tr>`).join("");
-  const idxRows = YD.index.filter(ydMatch).map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
-    <td class="code">${esc(r[0])}</td><td class="name">${esc(r[1])}</td>
-    <td>${+r[2] === 0 ? "当日" : (+r[2] === 1 ? "次日" : "—")}</td>
-    <td class="tip">${esc(r[3] || "—")}</td><td class="num money">${pct(num(r[6]))}</td>
-    <td class="tip">${esc(r[7] || "—")}</td><td class="num money">${pct(num(r[8]))}</td>
-    <td class="num money">${isFinite(num(r[11])) ? num(r[11]).toFixed(2) : "—"}</td>
-    <td>${esc(r[12] || "—")}</td></tr>`).join("");
-  const manyRows = YD.many.filter(ydMatch).map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
-    <td class="code">${esc(r[0])}</td><td class="name">${esc(r[1])}</td>
-    <td class="tip">${esc(r[3] || "—")}</td><td class="num money">${pct(num(r[6]))}</td>
-    <td class="num money">${isFinite(num(r[7])) ? num(r[7]).toFixed(2) : "—"}</td>
-    <td class="num money">${pct(num(r[8]))}</td><td class="num">${chg(num(r[10]))}</td></tr>`).join("");
-  const zdjkRows = YD.zdjk.filter(ydMatch).map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
-    <td class="code">${esc(r[0])}</td><td class="name">${esc(r[1])}</td>
-    <td>${esc(r[2] || "—")}</td><td>${esc(r[3] || "—")}</td>
-    <td class="num money">${isFinite(num(r[6])) ? num(r[6]) + " 个交易日" : "—"}</td>
-    <td class="num">${chg(num(r[7]))}</td>
-    <td class="num money">${isFinite(num(r[8])) ? num(r[8]).toFixed(2) : "—"}</td></tr>`).join("");
+  const head = '<th>时间</th><th>代码</th><th>名称</th><th>异动类型</th><th class="num">涨跌幅</th><th>行业</th>';
+  const zt = YD.zt.filter(ydMatch);
+  const ztRows = zt.map(r => ydRow(r, fmtTime(r.fbt),
+    (r.lbc > 1 ? r.lbc + "连板涨停" : "首板涨停") + (r.zbc ? "·炸板" + r.zbc + "次" : ""),
+    `<td class="num money">${pct(num(r.hs))}</td><td class="code">${esc(fmtTime(r.lbt))}</td>`)).join("");
+  const zb = YD.zb.filter(ydMatch);
+  const zbRows = zb.map(r => ydRow(r, fmtTime(r.fbt), "涨停炸板" + (r.zbc > 1 ? r.zbc + "次" : ""),
+    `<td class="num money">${pct(num(r.hs))}</td><td class="num money">${pct(num(r.zf))}</td>`)).join("");
+  const dt = YD.dt.filter(ydMatch);
+  const dtRows = dt.map(r => ydRow(r, fmtTime(r.lbt), "跌停" + (r.days > 1 ? "·连续" + r.days + "天" : ""),
+    `<td class="num money">${pct(num(r.hs))}</td><td class="num money">${isFinite(num(r.fund)) ? (num(r.fund)/1e8).toFixed(2) + "亿" : "—"}</td>`)).join("");
+  const qs = YD.qs.filter(ydMatch);
+  const qsRows = qs.map(r => ydRow(r, "—", r.nh ? "强势异动·创新高" : "强势异动",
+    `<td class="num money">${pct(num(r.hs))}</td><td class="num money">${isFinite(num(r.lb)) ? num(r.lb).toFixed(2) : "—"}</td>`)).join("");
   $("ydBody").innerHTML =
-    ydSection(1, "热门股偏离值", hot.length,
-      '<th>代码</th><th>名称</th><th>规则</th><th class="num">涨幅</th><th class="num">偏离值</th><th>形态</th><th class="num">当日触发偏离值空间</th><th class="num">触发涨幅</th><th>题材</th>', hotRows) +
-    ydSection(5, "严重异动提醒", YD.index.filter(ydMatch).length,
-      '<th>代码</th><th>名称</th><th>时机</th><th>规则</th><th class="num">偏离值</th><th>提示</th><th class="num">触发涨幅</th><th class="num">触发价</th><th>状态</th>', idxRows) +
-    ydSection(3, "多次异动个股", YD.many.filter(ydMatch).length,
-      '<th>代码</th><th>名称</th><th>异动情况</th><th class="num">偏离值</th><th class="num">触发价</th><th class="num">触发涨幅</th><th class="num">涨幅</th>', manyRows) +
-    ydSection(8, "重点监控股票", YD.zdjk.filter(ydMatch).length,
-      '<th>代码</th><th>名称</th><th>监控开始</th><th>监控结束</th><th class="num">剩余</th><th class="num">涨幅</th><th class="num">参考价</th>', zdjkRows);
+    ydSection(1, "涨停精灵", zt.length, head + '<th class="num">换手率</th><th>最后封板</th>', ztRows) +
+    ydSection(5, "炸板提醒", zb.length, head + '<th class="num">换手率</th><th class="num">振幅</th>', zbRows) +
+    ydSection(8, "跌停提醒", dt.length, head + '<th class="num">换手率</th><th class="num">封单资金</th>', dtRows) +
+    ydSection(3, "强势异动", qs.length, head + '<th class="num">换手率</th><th class="num">量比</th>', qsRows);
   document.querySelectorAll("#yidongPage tr.row").forEach(tr =>
     tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
   enhanceSort($("yidongPage"));
@@ -532,11 +522,11 @@ async function loadYidong(force){
   ydLoading = true;
   if (!ydLoaded) $("ydBody").innerHTML = '<div class="card"><div class="loading">正在拉异动数据…</div></div>';
   try {
-    const types = ["hot", "index", "many", "zdjk"];
+    const types = ["zt", "zb", "dt", "qs"];
     const res = await Promise.all(types.map(t =>
-      fetchJSON("/api/yidong?type=" + t).then(j => j.List || []).catch(() => null)));
+      fetchJSON("/api/yidong-alert?type=" + t).then(j => (j.data && j.data.pool) || []).catch(() => null)));
     if (res.every(r => r === null)) throw new Error("异动数据没拉到，稍后重试");
-    YD = { hot: res[0] || [], index: res[1] || [], many: res[2] || [], zdjk: res[3] || [], error: "" };
+    YD = { zt: res[0] || [], zb: res[1] || [], dt: res[2] || [], qs: res[3] || [], error: "" };
     ydLoaded = true;
     renderYidong();
   } catch(e){
