@@ -484,7 +484,7 @@ function ydSection(idx, title, count, head, rows){
     <div class="yd-head" style="background:${bg};color:${fg}">${title}<span class="cnt2">${count} 只</span></div>
     ${body}</section>`;
 }
-const ydMatch = r => !query || String(r.n || "").includes(query) || String(r.c || "").includes(query);
+const ydMatch = r => num(r.zdp) > -99 && (!query || String(r.n || "").includes(query) || String(r.c || "").includes(query));
 function ydRow(r, time, type, extra){
   return `<tr class="row" data-code="${esc(r.c)}" data-name="${esc(r.n)}">
     <td class="code">${esc(time)}</td><td class="code">${esc(r.c)}</td>
