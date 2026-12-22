@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="12个平台人气榜实时聚合，每榜前10，多平台共振与龙虎榜一眼看清">
+<title>突然空闲热点雷达</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Microsoft YaHei","微软雅黑",-apple-system,sans-serif; background:#f2f2f7; color:#1c1c1e; font-size:13px; line-height:1.45; padding:16px; user-select:none; cursor:default; }
+  .card { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04); }
+  header.card { display:flex; align-items:center; gap:16px; padding:16px 20px; margin-bottom:16px; }
+  header h1 { font-size:28px; font-weight:700; letter-spacing:.5px; color:#1c1c1e; white-space:nowrap; }
+  .sub { color:#5f5f66; font-size:12px; margin-top:2px; }
+  .sub .err { color:#c81e1e; }
+  .spacer { flex:1; }
+  .searchbox { display:flex; align-items:center; gap:8px; }
+  input[type=text] { width:220px; height:32px; padding:0 12px; font-size:13px; font-family:inherit; border:1px solid transparent; border-radius:8px; outline:none; background:rgba(120,120,128,.12); color:#1c1c1e; }
+  input[type=text]::placeholder{color:#6e6e73}
+  input[type=text]:focus { border-color:#0071ec; background:#fff; box-shadow:0 0 0 3px rgba(0,113,236,.18); }
+  button { height:32px; padding:0 16px; font-size:13px; font-family:inherit; font-weight:600; border:none; border-radius:8px; cursor:pointer; background:rgba(120,120,128,.12); color:#1c1c1e; }
+  button:hover { filter:brightness(.97); }
+  button:focus-visible,input:focus-visible{outline:2px solid #0071ec;outline-offset:2px}
+  button.primary { background:#0071ec; color:#fff; }
+  .linksel { display:flex; align-items:center; gap:6px; font-size:12px; color:#6e6e73; font-weight:600; white-space:nowrap; }
+  select { height:32px; padding:0 8px; font-size:13px; font-family:inherit; font-weight:600; border:1px solid transparent; border-radius:8px; outline:none; background:rgba(120,120,128,.12); color:#1c1c1e; cursor:pointer; }
+  select:focus { border-color:#0071ec; background:#fff; box-shadow:0 0 0 3px rgba(0,113,236,.18); }
+  button:disabled { opacity:.55; cursor:wait; }
+  .resonance { overflow:hidden; margin-bottom:16px; }
+  .res-head { padding:14px 20px 10px; display:flex; align-items:baseline; gap:12px; border-bottom:1px solid rgba(60,60,67,.12); }
+  .res-head .t { font-size:17px; font-weight:700; color:#1c1c1e; }
+  .res-head .t::before{content:"";display:inline-block;width:4px;height:16px;border-radius:2px;background:#0071ec;margin-right:8px;vertical-align:-2px}
+  .res-head .d { font-size:12px; color:#6e6e73; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; color:#6e6e73; font-weight:600; font-size:11px; padding:8px 8px 6px; }
+  td { padding:6px 8px; white-space:nowrap; border-top:1px solid rgba(60,60,67,.08); }
+  tbody tr:first-child td{border-top:none}
+  tr.row { cursor:pointer; min-height:28px; }
+  tr.row:hover td { background:rgba(0,113,236,.06) !important; }
+  .resonance td, .resonance th { padding-left:20px; }
+  th.num,td.num{text-align:right;padding-right:16px}
+  .rank { display:inline-block; min-width:22px; text-align:center; padding:1px 5px; border-radius:6px; font-weight:600; color:#6e6e73; font-size:12px; font-variant-numeric:tabular-nums; }
+  .rank.r1 { background:#f5c542; color:#5c3d00; }
+  .rank.r2 { background:#e3e3e8; color:#3a3a3c; }
+  .rank.r3 { background:#f0c297; color:#6b3410; }
+  .name { font-weight:600; color:#1c1c1e; }
+  .code { color:#6e6e73; font-variant-numeric:tabular-nums; }
+  .up { color:#d70015; font-weight:600; font-variant-numeric:tabular-nums; }
+  .down { color:#248a3d; font-weight:600; font-variant-numeric:tabular-nums; }
+  .flat { color:#6e6e73; font-weight:600; }
+  .heat { color:#6e6e73; font-variant-numeric:tabular-nums; }
+  .boards { color:#6e6e73; white-space:normal; font-size:12px; }
+  .cnt { font-weight:700; color:#0062ce; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  @media (max-width:1200px){ .grid{ grid-template-columns:repeat(3,1fr);} }
+  @media (max-width:900px){ .grid{ grid-template-columns:repeat(2,1fr);} }
+  .board { overflow:hidden; }
+  .board-head { display:flex; align-items:center; gap:8px; padding:12px 16px; font-size:15px; font-weight:700; }
+  .board-head .top10 { margin-left:auto; font-size:11px; font-weight:500; opacity:.75; }
+  .board table td, .board table th { padding-left:16px; padding-right:4px; }
+  .board th.num,.board td.num{padding-right:16px}
+  .empty { padding:18px 16px; color:#6e6e73; }
+  #toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); background:rgba(28,28,30,.92); color:#fff; padding:10px 20px; border-radius:10px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.25); opacity:0; pointer-events:none; transition:all .25s; z-index:99; max-width:80%; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  #toast.bad { background:#b42318; }
+  .loading { padding:60px; text-align:center; color:#6e6e73; font-size:15px; }
+  .tabs { display:flex; gap:4px; background:rgba(120,120,128,.12); border-radius:10px; padding:4px; }
+  .tabs button { background:transparent; border-radius:7px; padding:0 20px; color:#3a3a3c; }
+  .tabs button.on { background:#fff; color:#1c1c1e; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  .lh-head { display:flex; align-items:center; gap:12px; padding:14px 20px 10px; border-bottom:1px solid rgba(60,60,67,.12); flex-wrap:wrap; }
+  .lh-head .t { font-size:17px; font-weight:700; }
+  .lh-head .t::before{content:"";display:inline-block;width:4px;height:16px;border-radius:2px;background:#e11d48;margin-right:8px;vertical-align:-2px}
+  .lh-head .d { font-size:12px; color:#6e6e73; }
+  input[type=date] { height:32px; padding:0 10px; font-size:13px; font-family:inherit; border:1px solid transparent; border-radius:8px; outline:none; background:rgba(120,120,128,.12); color:#1c1c1e; }
+  input[type=date]:focus { border-color:#0071ec; background:#fff; box-shadow:0 0 0 3px rgba(0,113,236,.18); }
+  .lh td, .lh th { padding-left:12px; }
+  .lh .reason { color:#6e6e73; font-size:12px; white-space:normal; min-width:180px; }
+  .period { display:inline-block; padding:1px 7px; border-radius:6px; font-size:11px; font-weight:600; background:#ede9fe; color:#5b21b6; }
+  .period.d3 { background:#ffedd5; color:#9a3412; }
+  .money { font-variant-numeric:tabular-nums; font-weight:600; }
+  .net-pos { color:#d70015; } .net-neg { color:#248a3d; }
+  .expand { color:#0062ce; font-size:12px; font-weight:600; white-space:nowrap; }
+  tr.seatrow td { background:#f7f7fa; white-space:normal; padding:12px 20px 16px; }
+  .seatgrid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:900px){ .seatgrid{ grid-template-columns:1fr; } }
+  .seatbox { background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .seatbox .sh { padding:9px 14px; font-size:13px; font-weight:700; }
+  .seatbox table td, .seatbox table th { padding-left:14px; }
+  .seatname { white-space:normal; font-weight:500; }
+  .idtype { display:inline-block; padding:0 6px; border-radius:5px; font-size:11px; background:rgba(120,120,128,.14); color:#3a3a3c; margin-left:6px; white-space:nowrap; }
+  .hidden { display:none !important; }
+  header.card { flex-wrap:wrap; }
+  .searchbox { flex-wrap:wrap; }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .foot { margin-top:16px; text-align:center; color:#6e6e73; font-size:12px; }
+  @media (max-width:640px){
+    body { padding:10px; }
+    header.card { padding:14px 16px; gap:10px; }
+    header h1 { font-size:22px; }
+    .grid { grid-template-columns:1fr; }
+    input[type=text] { width:150px; }
+    .tabs button { padding:0 14px; }
+    .resonance td, .resonance th { padding-left:12px; }
+  }
+</style>
+</head>
+<body>
+<header class="card">
+  <div>
+    <h1>突然空闲热点雷达</h1>
+    <div class="sub" id="status">正在拉取数据…</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="tabs">
+    <button id="tabHot" class="on">热点榜</button>
+    <button id="tabLonghu">龙虎榜</button>
+  </div>
+  <div class="searchbox">
+    <input type="text" id="q" placeholder="股票名或代码">
+    <button id="clearBtn">清除</button>
+    <button id="refreshBtn" class="primary">立即刷新</button>
+  </div>
+</header>
+
+<div id="hotPage">
+<section class="card resonance">
+  <div class="res-head">
+    <span class="t">共振 TOP10</span>
+    <span class="d">同一只股票出现在越多榜单排名越靠前 · 点股票打开东方财富网页行情并复制代码</span>
+  </div>
+  <div id="resBody"><div class="loading">加载中…</div></div>
+</section>
+
+<div class="grid" id="grid"></div>
+</div>
+
+<div id="longhuPage" class="hidden">
+<section class="card resonance lh">
+  <div class="lh-head">
+    <span class="t">龙虎榜</span>
+    <span class="d" id="lhMeta">收盘后披露，一天一更 · 按净买入排序 · 点股票名打开东方财富网页行情，点「席位」展开买卖明细</span>
+    <div class="spacer"></div>
+    <input type="date" id="lhDate">
+    <button id="lhQuery" class="primary">查这一天</button>
+    <button id="lhLatest">最新一期</button>
+  </div>
+  <div id="lhBody"><div class="loading">打开页签后加载…</div></div>
+</section>
+</div>
+<div class="foot">网页版点股票打开东方财富网页行情并复制代码，联动电脑上的行情软件请用桌面版 · 热点榜每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="toast"></div>
+
+<script>
+const PALETTE = [
+  ["#fef3c7","#92400e","#d97706"], ["#ffe4e6","#9f1239","#e11d48"],
+  ["#ffedd5","#9a3412","#ea580c"], ["#ccfbf1","#115e59","#0d9488"],
+  ["#dbeafe","#1e40af","#2563eb"], ["#ede9fe","#5b21b6","#7c3aed"],
+  ["#fce7f3","#9d174d","#db2777"], ["#d1fae5","#065f46","#059669"],
+  ["#ffe4e6","#881337","#be123c"], ["#e0e7ff","#3730a3","#4f46e5"],
+  ["#fef3c7","#78350f","#b45309"], ["#fee2e2","#991b1b","#dc2626"]
+];
+let DATA = null, query = "", refreshing = false, toastTimer = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function chg(c){
+  if (c === null || c === undefined || !isFinite(c)) return '<span class="flat">--</span>';
+  const cls = c > 0 ? "up" : (c < 0 ? "down" : "flat");
+  return `<span class="${cls}">${c > 0 ? "+" : ""}${c.toFixed(2)}%</span>`;
+}
+const rankBadge = r => `<span class="rank ${r<=3 ? "r"+r : ""}">${r}</span>`;
+const match = it => !query || String(it.name || "").includes(query) || String(it.code || "").includes(query);
+
+function toast(msg, bad){
+  const t = $("toast");
+  t.textContent = msg; t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = "", 3600);
+}
+
+// 网页版点股票：打开东方财富网页行情并复制代码（联动不了电脑上的行情软件，那是桌面版的事）
+function marketPrefix(code){
+  if (/^(6|9|5)/.test(code)) return "sh";
+  if (/^(4|8)/.test(code)) return "bj";
+  return "sz";
+}
+function linkStock(code, name){
+  if (!/^\d{6}$/.test(code || "")) return;
+  window.open("https://quote.eastmoney.com/" + marketPrefix(code) + code + ".html", "_blank", "noopener");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code)
+      .then(() => toast(`已打开 ${name}（${code}）东财网页行情，代码已复制`))
+      .catch(() => toast(`已打开 ${name}（${code}）东财网页行情`));
+  } else {
+    toast(`已打开 ${name}（${code}）东财网页行情`);
+  }
+}
+
+function render(){
+  if (!DATA) return;
+  const st = $("status");
+  if (DATA.error) {
+    st.innerHTML = `已更新 ${esc(DATA.time)} · 每30秒自动刷新 · <span class="err">本次拉取失败：${esc(DATA.error)}（显示上次数据）</span>`;
+  } else {
+    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新 · 点股票打开东方财富网页行情并复制代码`;
+  }
+  // 共振
+  const res = DATA.resonance.filter(match);
+  $("resBody").innerHTML = res.length ? `<div class="tablewrap"><table>
+    <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th>上榜数</th><th class="num">涨跌幅</th><th>出现在哪些榜</th></tr></thead>
+    <tbody>${res.map((r,i)=>`<tr class="row" data-code="${esc(r.code)}" data-name="${esc(r.name)}">
+      <td>${rankBadge(i+1)}</td><td class="name">${esc(r.name)}</td><td class="code">${esc(r.code)}</td>
+      <td class="cnt">${r.count}个榜</td><td class="num">${chg(r.change)}</td><td class="boards">${esc(r.boards)}</td></tr>`).join("")}
+    </tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
+  // 榜单
+  $("grid").innerHTML = DATA.boards.map((b,i)=>{
+    const [bg, fg, dot] = PALETTE[i % PALETTE.length];
+    const items = b.items.filter(match);
+    const body = items.length ? `<table>
+      <thead><tr><th style="width:52px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th class="num">热度</th></tr></thead>
+      <tbody>${items.map(it=>`<tr class="row" data-code="${esc(it.code)}" data-name="${esc(it.name)}">
+        <td>${rankBadge(it.rank)}</td><td class="name">${esc(it.name)}</td><td class="code">${esc(it.code)}</td>
+        <td class="num">${chg(it.change)}</td><td class="heat num">${esc(it.heat || "--")}</td></tr>`).join("")}
+      </tbody></table>` : '<div class="empty">没有匹配的股票</div>';
+    return `<section class="card board">
+      <div class="board-head" style="background:${bg};color:${fg}">
+        ${esc(b.title)}<span class="top10">前10</span>
+      </div>${body}</section>`;
+  }).join("");
+  document.querySelectorAll("#hotPage tr.row").forEach(tr =>
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+}
+
+// 固定顺序与显示名，与桌面版一致（平台名标清）
+const BOARD_ORDER = [
+  ["ths-hot","同花顺人气榜"],["eastmoney","东方财富人气榜"],["kpl","开盘啦人气榜"],
+  ["cls","财联社人气榜"],["dzh","大智慧人气榜"],["tdx","通达信人气榜"],
+  ["taoguba","淘股吧人气榜"],["sina","新浪财经人气榜"],["tencent","腾讯自选股人气榜"],
+  ["xueqiu","雪球人气榜"],["ths-up","同花顺涨幅榜"],["eastmoney-up","东财飙升榜"]
+];
+function toBoards(payload){
+  const byId = {};
+  (payload.sources || []).forEach(src => { byId[src.id] = src; });
+  return BOARD_ORDER.map(([id, title]) => {
+    const items = ((byId[id] && byId[id].items) || []).slice()
+      .sort((a,b) => (a.rank || 0) - (b.rank || 0)).slice(0, 10);
+    return { title, items };
+  });
+}
+function resonanceTop10(boards){
+  const m = new Map();
+  boards.forEach(b => b.items.forEach(it => {
+    if (!it.code) return;
+    let a = m.get(it.code);
+    if (!a) { a = { code:it.code, name:it.name, count:0, boards:"", change:it.change, rankSum:0 }; m.set(it.code, a); }
+    a.count++;
+    a.rankSum += it.rank || 0;
+    if (a.boards) a.boards += "、";
+    a.boards += b.title.replace(/人气榜$/, "").replace(/榜$/, "");
+    if (a.change === null || a.change === undefined) a.change = it.change;
+  }));
+  return [...m.values()]
+    .sort((x,y) => y.count - x.count || (x.rankSum/x.count) - (y.rankSum/y.count))
+    .slice(0, 10);
+}
+async function fetchJSON(url){
+  const r = await fetch(url, { cache:"no-store" });
+  let j = null;
+  try { j = await r.json(); } catch(e){}
+  if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
+  if (!j) throw new Error("数据源返回的不是有效数据");
+  return j;
+}
+
+async function refresh(manual){
+  if (refreshing) return;
+  refreshing = true;
+  $("refreshBtn").disabled = true;
+  $("refreshBtn").textContent = "刷新中…";
+  try {
+    const payload = await fetchJSON("/api/hot-sources");
+    if (!Array.isArray(payload.sources) || !payload.sources.length) throw new Error("接口返回空数据");
+    const boards = toBoards(payload);
+    DATA = {
+      time: new Date().toLocaleTimeString("zh-CN", { hour12:false }),
+      error: "", boards, resonance: resonanceTop10(boards)
+    };
+    render();
+    if (manual) toast("已刷新");
+  } catch(e){
+    const msg = e && e.message ? e.message : String(e);
+    if (DATA && DATA.boards.length) {
+      DATA.error = msg;
+      render();
+    } else {
+      $("status").innerHTML = `<span class="err">榜单数据没拉到：${esc(msg)}，稍后点「立即刷新」重试</span>`;
+      $("resBody").innerHTML = '<div class="empty">暂无数据</div>';
+    }
+    if (manual) toast("刷新失败：" + msg, true);
+  } finally {
+    refreshing = false;
+    $("refreshBtn").disabled = false;
+    $("refreshBtn").textContent = "立即刷新";
+  }
+}
+
+// ---- 龙虎榜 ----
+let LH = null, lhLoaded = false, lhLoading = false, lhOpen = -1;
+const yi = v => {
+  if (!isFinite(v)) return "--";
+  const a = Math.abs(v);
+  const s = a >= 1e8 ? (v/1e8).toFixed(2) + "亿" : (v/1e4).toFixed(0) + "万";
+  return s;
+};
+const netCls = v => v > 0 ? "net-pos" : (v < 0 ? "net-neg" : "flat");
+function seatTable(title, bg, fg, seats, kind){
+  const rows = seats.length ? seats.map(s=>`<tr>
+    <td class="seatname">${esc(s.seat)}${s.groupName && s.groupName !== s.seat ? `<span class="idtype">${esc(s.groupName)}</span>` : ""}${s.identityType ? `<span class="idtype">${esc(s.identityType)}</span>` : ""}</td>
+    <td class="num money">${yi(s.buy)}</td><td class="num money">${yi(s.sell)}</td>
+    <td class="num money ${netCls(s.net)}">${s.net>0?"+":""}${yi(s.net)}</td></tr>`).join("")
+    : '<tr><td class="empty">无席位明细</td></tr>';
+  return `<div class="seatbox">
+    <div class="sh" style="background:${bg};color:${fg}">${title}前${seats.length}</div>
+    <table><thead><tr><th>席位</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净额</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+function renderLonghu(){
+  if (!LH) return;
+  if (LH.error) {
+    $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(LH.error)}</div>`;
+    return;
+  }
+  $("lhMeta").textContent = `${LH.date} 披露 · 共${LH.stocks.length}只上榜 · 按净买入排序 · 点股票名打开东方财富网页行情，点「席位」展开明细`;
+  if (LH.date) $("lhDate").value = LH.date;
+  const stocks = LH.stocks.filter(s => !query || String(s.name || "").includes(query) || String(s.code || "").includes(query));
+  $("lhBody").innerHTML = stocks.length ? `<div class="tablewrap"><table>
+    <thead><tr><th style="width:60px">名次</th><th>股票</th><th>代码</th><th>周期</th><th class="num">涨跌幅</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净买入</th><th>上榜原因</th><th></th></tr></thead>
+    <tbody>${stocks.map((s)=>{
+      const i = LH.stocks.indexOf(s);
+      const main = `<tr class="row lhrow" data-i="${i}">
+        <td>${rankBadge(i+1)}</td>
+        <td class="name" data-link="${esc(s.code)}" data-name="${esc(s.name)}" title="点股票名打开东方财富网页行情">${esc(s.name)}</td>
+        <td class="code">${esc(s.code)}</td>
+        <td><span class="period ${s.period==="3d"?"d3":""}">${s.period==="3d"?"三日":"单日"}</span></td>
+        <td class="num">${chg(s.change)}</td>
+        <td class="num money">${yi(s.buy)}</td><td class="num money">${yi(s.sell)}</td>
+        <td class="num money ${netCls(s.netValue)}">${s.netValue>0?"+":""}${yi(s.netValue)}</td>
+        <td class="reason">${esc(s.reason)}</td>
+        <td class="expand">${lhOpen===i?"收起 ▲":"席位 ▼"}</td></tr>`;
+      const detail = lhOpen===i ? `<tr class="seatrow"><td colspan="10"><div class="seatgrid">
+        ${seatTable("买入", PALETTE[1][0], PALETTE[1][1], s.buyers)}
+        ${seatTable("卖出", PALETTE[7][0], PALETTE[7][1], s.sellers)}
+      </div></td></tr>` : "";
+      return main + detail;
+    }).join("")}</tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
+  document.querySelectorAll("#lhBody tr.lhrow").forEach(tr => {
+    tr.onclick = e => {
+      const link = e.target.closest("[data-link]");
+      if (link) { linkStock(link.dataset.link, link.dataset.name); return; }
+      const i = +tr.dataset.i;
+      lhOpen = lhOpen === i ? -1 : i;
+      renderLonghu();
+    };
+  });
+}
+// 龙虎榜一天一更：按日期缓存，打开页签才拉，同一天不重复刷（手动点「立即刷新」可强制重拉）
+const lhCache = new Map();
+async function loadLonghu(date, force){
+  if (lhLoading) return;
+  const key = date || "";
+  if (!force && lhCache.has(key)) {
+    LH = lhCache.get(key);
+    lhOpen = -1;
+    renderLonghu();
+    lhLoaded = true;
+    return;
+  }
+  lhLoading = true;
+  $("lhBody").innerHTML = '<div class="loading">正在拉龙虎榜…</div>';
+  try {
+    const payload = await fetchJSON("/api/hot-money-radar" + (date ? "?date=" + encodeURIComponent(date) : ""));
+    if (!Array.isArray(payload.stocks)) throw new Error("龙虎榜没返回结果");
+    if (!payload.stocks.length) throw new Error("这一天没有龙虎榜数据（非交易日或还没披露）");
+    const stocks = payload.stocks.slice().sort((a,b) => (b.netValue || 0) - (a.netValue || 0));
+    stocks.forEach(st => { st.buyers = st.buyers || []; st.sellers = st.sellers || []; });
+    LH = { date: payload.date || date || "", stocks, error: "" };
+    lhCache.set(key, LH);
+    if (LH.date) lhCache.set(LH.date, LH);
+    lhOpen = -1;
+    renderLonghu();
+    lhLoaded = true;
+  } catch(e){
+    LH = null;
+    $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div>`;
+  } finally { lhLoading = false; }
+}
+function showTab(longhu){
+  $("tabHot").className = longhu ? "" : "on";
+  $("tabLonghu").className = longhu ? "on" : "";
+  $("hotPage").className = longhu ? "hidden" : "";
+  $("longhuPage").className = longhu ? "" : "hidden";
+  if (longhu && !lhLoaded) loadLonghu("");
+}
+$("tabHot").onclick = () => showTab(false);
+$("tabLonghu").onclick = () => showTab(true);
+$("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
+$("lhLatest").onclick = () => loadLonghu("");
+
+$("refreshBtn").onclick = () => {
+  if (!$("longhuPage").classList.contains("hidden")) {
+    loadLonghu($("lhDate").value || "", true);
+  } else {
+    refresh(true);
+  }
+};
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); };
+refresh(false);
+let timer = setInterval(() => refresh(false), 30000);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearInterval(timer); }
+  else { refresh(false); timer = setInterval(() => refresh(false), 30000); }
+});
+</script>
+</body>
+</html>
