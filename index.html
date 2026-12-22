@@ -143,6 +143,12 @@
   .seatmeta { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .seatmeta span { background:#fff; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; color:#3a3a3c; box-shadow:0 1px 3px rgba(0,0,0,.05); }
   .histbtn { height:30px; padding:0 14px; border-radius:999px; background:#3a3a3c; color:#fff; font-size:12px; }
+  .hmtags { white-space:normal; min-width:150px; line-height:2; }
+  .hmtag { display:inline-block; padding:1px 8px; margin:0 4px 2px 0; border-radius:6px; font-size:12px; font-weight:700; border:1px solid; white-space:nowrap; }
+  .hmtag .amt { font-weight:600; opacity:.85; margin-left:4px; font-variant-numeric:tabular-nums; }
+  .lianban { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; white-space:nowrap; }
+  .lianban.first { background:#ffedd5; color:#9a3412; border-color:#fed7aa; }
+  .lh-stock-sub { font-size:11px; color:#6e6e73; font-weight:500; white-space:normal; line-height:1.45; max-width:220px; }
   .hidden { display:none !important; }
   header.card { flex-wrap:wrap; }
   .searchbox { flex-wrap:wrap; }
@@ -420,7 +426,7 @@ async function refresh(manual){
 
 // ---- 龙虎榜 ----
 let LH = null, lhLoaded = false, lhLoading = false, lhOpen = -1;
-let lhSub = "total", lhPeriod = "all", lhSeatOpen = "", lhHist = {};
+let lhSub = "total", lhPeriod = "all", lhSeatOpen = "", lhHist = {}, lhLianban = {};
 const yi = v => {
   if (!isFinite(v)) return "--";
   const a = Math.abs(v);
@@ -488,7 +494,11 @@ function lhDetail(s){
 function lhFiltersHtml(){
   const b = (v,t)=>`<button data-lhperiod="${v}" class="${lhPeriod===v?"on":""}">${t}</button>`;
   return `<div class="lh-filters">${b("all","全部")}${b("1d","单日榜")}${b("3d","三日榜")}
-    <span class="sep"></span><span style="color:#6e6e73;font-size:12px">点表头可按净买入 / 涨跌幅 / 成交额排序</span></div>`;
+    <span class="sep"></span>
+    <button data-lhshift="-1">‹ 前一天</button>
+    <span style="font-weight:700;font-size:13px">${esc(LH.date || "")}</span>
+    <button data-lhshift="1">后一天 ›</button>
+    <span class="sep"></span><span style="color:#6e6e73;font-size:12px">点表头可按涨幅 / 净额排序</span></div>`;
 }
 function renderLhStats(){
   const stocks = LH.stocks.filter(lhPeriodOk);
@@ -508,38 +518,93 @@ function renderLhStats(){
   $("lhStats").innerHTML = `<div class="lh-stats">${cards.map((c,i)=>
     `<div class="lh-stat" style="border-top-color:${PALETTE[i%PALETTE.length][2]}"><div class="k">${c[0]}</div><div class="v ${c[2]}">${c[1]}</div></div>`).join("")}</div>`;
 }
+const HM_COLORS = [
+  ["#fff1e6","#9a3412","#fed7aa"], ["#ede9fe","#5b21b6","#ddd6fe"],
+  ["#e0f2fe","#075985","#bae6fd"], ["#dcfce7","#166534","#bbf7d0"],
+  ["#ffe4e6","#9f1239","#fecdd3"], ["#fef3c7","#92400e","#fde68a"],
+  ["#e0e7ff","#3730a3","#c7d2fe"], ["#ccfbf1","#115e59","#99f6e4"]
+];
+function hmTag(name, net){
+  let c;
+  if (name.includes("机构")) c = ["#e0f2fe","#075985","#7dd3fc"];
+  else if (name.includes("股通")) c = ["#ccfbf1","#115e59","#5eead4"];
+  else if (name.includes("量化")) c = ["#ede9fe","#5b21b6","#c4b5fd"];
+  else { let h=0; for (const ch of name) h=(h*31+ch.charCodeAt(0))>>>0; c = HM_COLORS[h%HM_COLORS.length]; }
+  return `<span class="hmtag" style="background:${c[0]};color:${c[1]};border-color:${c[2]}">${esc(name)}<span class="amt">${syi(net)}</span></span>`;
+}
+function lhHotTags(s, side){
+  // 优先用游资归因标签；没有归因时用席位身份（机构/陆股通/量化/游资名）兜底
+  let items = (s.attributions || [])
+    .filter(a=>a.hotMoneyName)
+    .map(a=>({ name:a.hotMoneyName, net:a.net||0 }));
+  if (!items.length) {
+    const seen = new Set();
+    [...(s.buyers||[]), ...(s.sellers||[])].forEach(r=>{
+      const name = (r.groupName && r.groupName !== r.seat) ? r.groupName
+        : (r.identityType && r.identityType !== "营业部" ? r.seat : "");
+      if (!name || seen.has(name)) return;
+      seen.add(name);
+      items.push({ name, net:r.net||0 });
+    });
+  }
+  // 同名合并
+  const m = new Map();
+  items.forEach(x=>m.set(x.name,(m.get(x.name)||0)+x.net));
+  items = [...m.entries()].map(([name,net])=>({name,net}))
+    .filter(x=>side==="buy" ? x.net>0 : x.net<0)
+    .sort((a,b)=>side==="buy" ? b.net-a.net : a.net-b.net);
+  return items.length ? items.map(x=>hmTag(x.name,x.net)).join("") : '<span class="flat">—</span>';
+}
+function lhShiftDate(days){
+  if (!LH || !LH.date) return;
+  const d = new Date(LH.date + "T12:00:00");
+  do { d.setDate(d.getDate() + days); } while (d.getDay()===0 || d.getDay()===6);
+  loadLonghu(d.toISOString().slice(0,10));
+}
+async function loadLhLianban(date){
+  if (!date || lhLianban[date]) return;
+  lhLianban[date] = {};
+  try {
+    const j = await fetchJSON("/api/ztpool?date=" + encodeURIComponent(date));
+    const pool = (j.data && j.data.pool) || [];
+    const map = {};
+    pool.forEach(x=>{ if (x.c && x.lbc && x.zdp > -50) map[x.c] = x.lbc; });
+    lhLianban[date] = map;
+    if (LH && LH.date === date && lhSub === "stocks") renderLonghu();
+  } catch(e){ /* 连板拿不到就显示 —，不影响龙虎榜 */ }
+}
 function renderLhStocks(){
   const stocks = LH.stocks.filter(s=>lhPeriodOk(s) && lhMatch(s));
+  const lbMap = lhLianban[LH.date] || {};
   const body = stocks.length ? `<div class="tablewrap"><table>
-    <thead><tr><th style="width:60px">名次</th><th>股票</th><th>代码</th><th>周期</th><th class="num">涨跌幅</th><th class="num">收盘</th><th class="num">换手率</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净买入</th><th class="num">净买占比</th><th>上榜原因</th></tr></thead>
+    <thead><tr><th>名称</th><th class="num">涨幅</th><th class="num">净额</th><th>连板</th><th>买入游资</th><th>卖出游资</th></tr></thead>
     <tbody>${stocks.map((s)=>{
-      const i = LH.stocks.indexOf(s), d = lhDisclosure(s);
-      const main = `<tr class="row lhrow" data-i="${i}">
-        <td>${rankBadge(stocks.indexOf(s)+1)}</td>
-        <td class="name" data-link="${esc(s.code)}" data-name="${esc(s.name)}" title="点股票名打开东方财富网页行情">${esc(s.name)}</td>
-        <td class="code">${esc(s.code)}</td>
-        <td><span class="period ${s.period==="3d"?"d3":""}">${s.period==="3d"?"三日":"单日"}</span></td>
+      const lb = lbMap[s.code];
+      const main = `<tr class="row lhrow" data-code="${esc(s.code)}">
+        <td><span class="name" data-link="${esc(s.code)}" data-name="${esc(s.name)}" title="点股票名打开东方财富网页行情">${esc(s.name)}</span>
+          <span class="period ${s.period==="3d"?"d3":""}">${s.period==="3d"?"三日":"单日"}</span>
+          <div class="lh-stock-sub">${esc(s.code)} · ${esc(s.reason)}</div></td>
         <td class="num">${chg(s.change)}</td>
-        <td class="num money">${isFinite(s.close)?(+s.close).toFixed(2):"--"}</td>
-        <td class="num money">${d.TURNOVERRATE!=null?(+d.TURNOVERRATE).toFixed(2)+"%":"--"}</td>
-        <td class="num money">${yi(s.buy)}</td><td class="num money">${yi(s.sell)}</td>
         <td class="num money ${netCls(s.netValue)}">${syi(s.netValue)}</td>
-        <td class="num money ${netCls(s.netValue)}">${d.DEAL_NET_RATIO!=null?(+d.DEAL_NET_RATIO).toFixed(2)+"%":"--"}</td>
-        <td class="reason">${esc(s.reason)}</td></tr>`;
-      const detail = `<tr class="seatrow"><td colspan="12">${lhDetail(s)}</td></tr>`;
+        <td>${lb ? `<span class="lianban${lb===1?" first":""}">${lb===1?"首板":lb+"连板"}</span>` : '<span class="flat">—</span>'}</td>
+        <td class="hmtags">${lhHotTags(s,"buy")}</td>
+        <td class="hmtags">${lhHotTags(s,"sell")}</td></tr>`;
+      const detail = `<tr class="seatrow"><td colspan="6">${lhDetail(s)}</td></tr>`;
       return main + detail;
     }).join("")}</tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   $("lhBody").innerHTML = lhFiltersHtml() + body +
-    `<div class="lh-note">净买占比为龙虎榜净买入占当日成交额比例。单日与三日榜金额有重叠，全部视图不要把两类直接相加。</div>`;
+    `<div class="lh-note">买入 / 卖出游资按游资标签净额分边，彩色框后数字为该标签净额；标签为供应商关联标注，不代表实际交易人。连板数来自当日涨停池，没涨停的显示 —。每只股票下面是买入 / 卖出席位明细。单日与三日榜金额有重叠，全部视图不要把两类直接相加。</div>`;
   document.querySelectorAll("#lhBody tr.lhrow").forEach(tr => {
     tr.onclick = e => {
       const link = e.target.closest("[data-link]");
-      if (link) { linkStock(link.dataset.link, link.dataset.name); return; }
-      // 席位默认全部显示，点行不折叠
+      if (link) linkStock(link.dataset.link, link.dataset.name);
     };
   });
   document.querySelectorAll("#lhBody [data-hist]").forEach(b =>
     b.onclick = e => { e.stopPropagation(); loadLhHistory(b.dataset.hist); });
+  document.querySelectorAll("#lhBody [data-lhshift]").forEach(b =>
+    b.onclick = () => lhShiftDate(+b.dataset.lhshift));
+  loadLhLianban(LH.date);
 }
 function aggregateSeats(){
   const m = new Map();

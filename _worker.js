@@ -41,6 +41,21 @@ export default {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       return handleLonghu(request, url, ctx);
     }
+    if (url.pathname === "/api/ztpool") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const date = url.searchParams.get("date") || "";
+      if (!isValidDate(date)) return json({ error: "日期格式不对，要 2026-12-22 这样" }, 400);
+      const isHistory = date < shanghaiToday();
+      return proxy(request, ctx, {
+        upstream: "https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
+        referer: "https://quote.eastmoney.com/",
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : 3600,
+        staleSeconds: 3600,
+        cachePath: "/api/ztpool?date=" + date,
+        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "涨停池没返回数据",
+        skipCache: (data) => !data.data.pool.length,
+      });
+    }
     if (url.pathname === "/api/yidong") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       const type = url.searchParams.get("type") || "";
