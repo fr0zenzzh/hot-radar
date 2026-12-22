@@ -375,7 +375,7 @@
 <div id="yidongPage" class="hidden">
   <div id="ydBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动电脑上的行情软件（桌面版） · 综合人气榜与异动提醒每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜与异动提醒每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -416,7 +416,7 @@ function render(){
   if (DATA.error) {
     st.innerHTML = `已更新 ${esc(DATA.time)} · 每30秒自动刷新 · <span class="err">本次拉取失败：${esc(DATA.error)}（显示上次数据）</span>`;
   } else {
-    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新 · 双击股票名称联动（桌面版才能用）`;
+    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新 · 双击股票名称联动（桌面版支持）`;
   }
   // 综合人气榜
   const all = DATA.composite.filter(match);
