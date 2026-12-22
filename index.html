@@ -108,6 +108,19 @@
   .space { font-variant-numeric:tabular-nums; font-weight:700; color:#3a3a3c; }
   .space.hot { color:#d70015; }
   .space.warn { color:#c2410c; }
+
+  .yd-subtabs { display:flex; gap:6px; background:#fff; border-radius:14px; padding:6px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04); }
+  .yd-subtabs button { flex:1; height:40px; border-radius:10px; background:rgba(120,120,128,.10); color:#3a3a3c; font-size:15px; }
+  .yd-subtabs button.on { background:#3a3a3c; color:#fff; box-shadow:inset 0 -3px 0 #f5820b; }
+  .yd-name { font-size:15px; font-weight:700; color:#1c1c1e; line-height:1.35; }
+  .yd-sub { font-size:11px; color:#6e6e73; font-weight:500; line-height:1.5; font-variant-numeric:tabular-nums; }
+  .yd-tag { display:inline-block; padding:0 6px; margin-left:6px; border-radius:5px; font-size:11px; font-weight:600; background:#fff1e6; color:#c2410c; border:1px solid #fed7aa; vertical-align:1px; }
+  .yd-big { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.35; }
+  .yd-orange { color:#ea580c; }
+  .yd-filters { display:flex; gap:8px; padding:12px 16px 4px; flex-wrap:wrap; }
+  .yd-filters button { height:30px; padding:0 14px; border-radius:999px; font-size:13px; background:rgba(120,120,128,.12); }
+  .yd-filters button.on { background:#f5820b; color:#fff; }
+  .yd-note { padding:8px 16px 12px; color:#6e6e73; font-size:12px; white-space:normal; }
   .hidden { display:none !important; }
   header.card { flex-wrap:wrap; }
   .searchbox { flex-wrap:wrap; }
@@ -141,7 +154,7 @@
     #resBody .name { white-space:normal; word-break:break-all; }
     #resBody .boards { white-space:normal; word-break:break-all; line-height:1.35; }
     .lh table { min-width:760px; }
-    .yd table { min-width:820px; }
+    .yd table { min-width:680px; } .yd-subtabs button{font-size:13px;height:38px;padding:0 4px} .yd-subtabs{margin-bottom:12px}
     .yd-sec { margin-bottom:12px; }
     .resonance td, .resonance th { padding-left:12px; }
     th { padding:7px 6px 5px; }
@@ -466,53 +479,134 @@ async function loadLonghu(date, force){
     $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div>`;
   } finally { lhLoading = false; }
 }
-// ---- 异动提醒（东财涨停/炸板/跌停/强势池，X看盘式实时列表）----
+// ---- 异动提醒（开盘啦偏离值：严重异动 / 热门股偏离值 / 重点监控）----
 let YD = null, ydLoaded = false, ydLoading = false, currentTab = "hot";
+let ydSub = "serious", ydRecentFilter = "all";
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
 const pct = v => isFinite(v) ? v.toFixed(2) + "%" : "—";
-function fmtTime(v){
-  const n = parseInt(v, 10);
-  if (!isFinite(n) || n <= 0) return "—";
-  const t = String(n).padStart(6, "0");
-  return t.slice(0,2) + ":" + t.slice(2,4) + ":" + t.slice(4,6);
+const signedPct = v => isFinite(v) ? (v > 0 ? "+" : "") + v.toFixed(2) + "%" : "—";
+function spaceCell(v){
+  if (!isFinite(v)) return '<span class="flat">—</span>';
+  if (v <= 0) return '<span class="space hot">已触发</span>';
+  const cls = v <= 5 ? " hot" : (v <= 15 ? " warn" : "");
+  return `<span class="space${cls}">+${v.toFixed(2)}%</span>`;
 }
-function ydSection(idx, title, count, head, rows){
+function ydSection(idx, title, count, head, rows, extra){
   const [bg, fg] = PALETTE[idx % PALETTE.length];
   const body = rows ? `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`
-    : '<div class="empty">暂无数据（非交易时段或今日无此异动）</div>';
+    : '<div class="empty">暂无数据</div>';
   return `<section class="card yd-sec yd">
     <div class="yd-head" style="background:${bg};color:${fg}">${title}<span class="cnt2">${count} 只</span></div>
-    ${body}</section>`;
+    ${extra || ""}${body}</section>`;
 }
-const ydMatch = r => num(r.zdp) > -99 && (!query || String(r.n || "").includes(query) || String(r.c || "").includes(query));
-function ydRow(r, time, type, extra){
-  return `<tr class="row" data-code="${esc(r.c)}" data-name="${esc(r.n)}">
-    <td class="code">${esc(time)}</td><td class="code">${esc(r.c)}</td>
-    <td class="name">${esc(r.n)}</td><td>${esc(type)}</td>
-    <td class="num">${chg(num(r.zdp))}</td><td class="topic">${esc(r.hybk || "—")}</td>${extra || ""}</tr>`;
+const ydMatch = r => !query || String(r[1] || "").includes(query) || String(r[0] || "").includes(query);
+function ruleShort(rule){
+  const m = String(rule || "").match(/(\d+)\s*个?交易日内.*?(\d+(?:\.\d+)?)\s*%/);
+  if (m) return m[1] + "日" + m[2] + "%";
+  const m2 = String(rule || "").match(/(\d+)\s*日\s*(\d+(?:\.\d+)?)\s*%/);
+  return m2 ? m2[1] + "日" + m2[2] + "%" : String(rule || "—");
+}
+function ydNameCell(code, name, tag){
+  return `<td><div class="yd-name">${esc(name)}</div><div class="yd-sub">${esc(code)}${tag ? `<span class="yd-tag">${esc(tag)}</span>` : ""}</div></td>`;
+}
+function ydStack(mainHtml, sub){
+  return `<div class="yd-big">${mainHtml}</div><div class="yd-sub">${esc(sub || "—")}</div>`;
 }
 function renderYidong(){
   if (!YD) return;
   if (YD.error) { $("ydBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(YD.error)}</div></div>`; return; }
-  const head = '<th>时间</th><th>代码</th><th>名称</th><th>异动类型</th><th class="num">涨跌幅</th><th>行业</th>';
-  const zt = YD.zt.filter(ydMatch);
-  const ztRows = zt.map(r => ydRow(r, fmtTime(r.fbt),
-    (r.lbc > 1 ? r.lbc + "连板涨停" : "首板涨停") + (r.zbc ? "·炸板" + r.zbc + "次" : ""),
-    `<td class="num money">${pct(num(r.hs))}</td><td class="code">${esc(fmtTime(r.lbt))}</td>`)).join("");
-  const zb = YD.zb.filter(ydMatch);
-  const zbRows = zb.map(r => ydRow(r, fmtTime(r.fbt), "涨停炸板" + (r.zbc > 1 ? r.zbc + "次" : ""),
-    `<td class="num money">${pct(num(r.hs))}</td><td class="num money">${pct(num(r.zf))}</td>`)).join("");
-  const dt = YD.dt.filter(ydMatch);
-  const dtRows = dt.map(r => ydRow(r, fmtTime(r.lbt), "跌停" + (r.days > 1 ? "·连续" + r.days + "天" : ""),
-    `<td class="num money">${pct(num(r.hs))}</td><td class="num money">${isFinite(num(r.fund)) ? (num(r.fund)/1e8).toFixed(2) + "亿" : "—"}</td>`)).join("");
-  const qs = YD.qs.filter(ydMatch);
-  const qsRows = qs.map(r => ydRow(r, "—", r.nh ? "强势异动·创新高" : "强势异动",
-    `<td class="num money">${pct(num(r.hs))}</td><td class="num money">${isFinite(num(r.lb)) ? num(r.lb).toFixed(2) : "—"}</td>`)).join("");
-  $("ydBody").innerHTML =
-    ydSection(1, "涨停精灵", zt.length, head + '<th class="num">换手率</th><th>最后封板</th>', ztRows) +
-    ydSection(5, "炸板提醒", zb.length, head + '<th class="num">换手率</th><th class="num">振幅</th>', zbRows) +
-    ydSection(8, "跌停提醒", dt.length, head + '<th class="num">换手率</th><th class="num">封单资金</th>', dtRows) +
-    ydSection(3, "强势异动", qs.length, head + '<th class="num">换手率</th><th class="num">量比</th>', qsRows);
+  const hotByCode = {};
+  YD.hot.forEach(r => { hotByCode[String(r[0])] = r; });
+  const topicTag = code => {
+    const h = hotByCode[String(code)];
+    return h && h[8] ? String(h[8]).split(/[、,，]/)[0] : "";
+  };
+  const subtabs = `<div class="yd-subtabs">
+    <button data-ydsub="serious" class="${ydSub === "serious" ? "on" : ""}">严重异动</button>
+    <button data-ydsub="hot" class="${ydSub === "hot" ? "on" : ""}">热门股偏离值</button>
+    <button data-ydsub="monitor" class="${ydSub === "monitor" ? "on" : ""}">重点监控</button>
+  </div>`;
+  let html = subtabs;
+  if (ydSub === "serious") {
+    const tomorrow = YD.index.filter(r => +r[2] === 1 && ydMatch(r));
+    const today = YD.index.filter(r => +r[2] === 0 && ydMatch(r));
+    const tomorrowByCode = {};
+    YD.index.filter(r => +r[2] === 1).forEach(r => { tomorrowByCode[String(r[0])] = r; });
+    // 明日：次日涨幅接口给 0，现价由触发价/(1+触发涨幅) 反推，与截图 54.88 对齐
+    const tomorrowRows = tomorrow.map(r => {
+      const trig = num(r[8]), trigPrice = num(r[11]);
+      const price = isFinite(trig) && isFinite(trigPrice) ? trigPrice / (1 + trig / 100) : NaN;
+      return `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+        ${ydNameCell(r[0], r[1], topicTag(r[0]))}
+        <td class="num">${ydStack(chg(num(r[4])), isFinite(price) ? price.toFixed(2) : "—")}</td>
+        <td class="num">${ydStack(`<span class="yd-orange">${signedPct(trig)}</span>`, isFinite(trigPrice) ? trigPrice.toFixed(2) : "—")}</td>
+        <td class="num">${ydStack(`<span class="yd-orange">${signedPct(trig)}</span>`, ruleShort(r[3]))}</td></tr>`;
+    }).join("");
+    // 今日：当日空间取热门股偏离值接口的触发空间，次日空间取明日行的触发涨幅
+    const todayRows = today.map(r => {
+      const trig = num(r[8]), trigPrice = num(r[11]), todayChg = num(r[4]);
+      const prevClose = isFinite(trig) && isFinite(trigPrice) ? trigPrice / (1 + trig / 100) : NaN;
+      const price = isFinite(prevClose) && isFinite(todayChg) ? prevClose * (1 + todayChg / 100) : NaN;
+      const h = hotByCode[String(r[0])];
+      const todaySpace = h ? num(h[6]) : NaN;
+      const tm = tomorrowByCode[String(r[0])];
+      const tomorrowSpace = tm ? num(tm[8]) : NaN;
+      return `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+        ${ydNameCell(r[0], r[1], topicTag(r[0]))}
+        <td class="num">${ydStack(chg(todayChg), isFinite(price) ? price.toFixed(2) : "—")}</td>
+        <td class="num">${ydStack(`<span class="yd-orange">${signedPct(trig)}</span>`, isFinite(trigPrice) ? trigPrice.toFixed(2) : "—")}</td>
+        <td class="num">${ydStack(`<span class="yd-orange">${signedPct(todaySpace)}</span>`, ruleShort(r[3]))}</td>
+        <td class="num">${ydStack(`<span class="yd-orange">${signedPct(tomorrowSpace)}</span>`, ruleShort((tm && tm[3]) || r[3]))}</td></tr>`;
+    }).join("");
+    // 近期：开盘啦多次异动接口（10日内多次异动 / 偏离值临近阈值）
+    const recentAll = YD.many.filter(ydMatch);
+    const recent = recentAll.filter(r =>
+      ydRecentFilter === "all" ? true :
+      ydRecentFilter === "many" ? +r[2] === 1 : +r[2] !== 1);
+    const recentRows = recent.map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+      ${ydNameCell(r[0], r[1], topicTag(r[0]))}
+      <td><div class="yd-big" style="font-size:14px">${esc(r[3] || "—")}</div><div class="yd-sub">${isFinite(num(r[6])) && num(r[6]) ? "偏离值 " + pct(num(r[6])) : "多次异动"}</div></td>
+      <td class="num">${ydStack(`<span class="yd-orange">${signedPct(num(r[8]))}</span>`, isFinite(num(r[7])) ? "触发价 " + num(r[7]).toFixed(2) : "—")}</td>
+      <td class="num">${ydStack(isFinite(num(r[9])) ? num(r[9]).toFixed(2) : "—", "现价")}</td></tr>`).join("");
+    const filters = `<div class="yd-filters">
+      <button data-ydfilter="all" class="${ydRecentFilter === "all" ? "on" : ""}">全部</button>
+      <button data-ydfilter="many" class="${ydRecentFilter === "many" ? "on" : ""}">多次异动</button>
+      <button data-ydfilter="near" class="${ydRecentFilter === "near" ? "on" : ""}">偏离临近</button>
+    </div>`;
+    html +=
+      ydSection(1, "明日涨幅至涨停，能触发严重异动的个股", tomorrow.length,
+        '<th>股票名称</th><th class="num">次日涨幅</th><th class="num">触发异动涨幅<br>股票价格</th><th class="num">次日触发异动<br>偏离值空间</th>', tomorrowRows) +
+      ydSection(5, "今日涨幅至涨停，能触发严重异动的个股", today.length,
+        '<th>股票名称</th><th class="num">涨幅</th><th class="num">触发异动涨幅<br>股票价格</th><th class="num">当日触发异动<br>偏离值空间</th><th class="num">次日触发异动<br>偏离值空间</th>', todayRows) +
+      ydSection(8, "近期严重异动", recent.length,
+        '<th>股票名称</th><th>异动情况</th><th class="num">触发涨幅</th><th class="num">现价</th>', recentRows, filters);
+  } else if (ydSub === "hot") {
+    const hot = YD.hot.filter(ydMatch).slice().sort((a,b) => (num(a[6]) || 1e9) - (num(b[6]) || 1e9));
+    const hotRows = hot.map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+      <td class="code">${esc(r[0])}</td>
+      <td class="name">${esc(r[1])}${r[9] == 1 ? '<span class="tagmon">重点监控</span>' : ""}</td>
+      <td>${esc(r[2] || "—")}</td><td class="num">${chg(num(r[3]))}</td>
+      <td class="num money">${pct(num(r[4]))}</td><td>${esc(r[5] || r[10] || "—")}</td>
+      <td class="num">${spaceCell(num(r[6]))}</td><td class="num money">${pct(num(r[7]))}</td>
+      <td class="topic">${esc(r[8] || "—")}</td></tr>`).join("");
+    html += ydSection(3, "热门股偏离值", hot.length,
+      '<th>代码</th><th>名称</th><th>规则</th><th class="num">涨幅</th><th class="num">偏离值</th><th>形态</th><th class="num">当日触发偏离值空间</th><th class="num">触发涨幅</th><th>题材</th>', hotRows);
+  } else {
+    const zdjk = YD.zdjk.filter(ydMatch);
+    const zdjkRows = zdjk.map(r => `<tr class="row" data-code="${esc(r[0])}" data-name="${esc(r[1])}">
+      ${ydNameCell(r[0], r[1], topicTag(r[0]))}
+      <td>${esc(r[2] || "—")}</td><td>${esc(r[3] || "—")}</td>
+      <td class="num money">${isFinite(num(r[6])) ? num(r[6]) + " 个交易日" : "—"}</td>
+      <td class="num">${chg(num(r[7]))}</td>
+      <td class="num money">${isFinite(num(r[8])) ? num(r[8]).toFixed(2) : "—"}</td></tr>`).join("");
+    html += ydSection(8, "重点监控股票", zdjk.length,
+      '<th>股票名称</th><th>监控开始</th><th>监控结束</th><th class="num">剩余</th><th class="num">涨幅</th><th class="num">参考价</th>', zdjkRows);
+  }
+  $("ydBody").innerHTML = html;
+  document.querySelectorAll("#yidongPage [data-ydsub]").forEach(b =>
+    b.onclick = () => { ydSub = b.dataset.ydsub; renderYidong(); });
+  document.querySelectorAll("#yidongPage [data-ydfilter]").forEach(b =>
+    b.onclick = () => { ydRecentFilter = b.dataset.ydfilter; renderYidong(); });
   document.querySelectorAll("#yidongPage tr.row").forEach(tr =>
     tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
   enhanceSort($("yidongPage"));
@@ -522,11 +616,11 @@ async function loadYidong(force){
   ydLoading = true;
   if (!ydLoaded) $("ydBody").innerHTML = '<div class="card"><div class="loading">正在拉异动数据…</div></div>';
   try {
-    const types = ["zt", "zb", "dt", "qs"];
+    const types = ["hot", "index", "many", "zdjk"];
     const res = await Promise.all(types.map(t =>
-      fetchJSON("/api/yidong-alert?type=" + t).then(j => (j.data && j.data.pool) || []).catch(() => null)));
+      fetchJSON("/api/yidong?type=" + t).then(j => j.List || []).catch(() => null)));
     if (res.every(r => r === null)) throw new Error("异动数据没拉到，稍后重试");
-    YD = { zt: res[0] || [], zb: res[1] || [], dt: res[2] || [], qs: res[3] || [], error: "" };
+    YD = { hot: res[0] || [], index: res[1] || [], many: res[2] || [], zdjk: res[3] || [], error: "" };
     ydLoaded = true;
     renderYidong();
   } catch(e){

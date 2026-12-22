@@ -2,8 +2,7 @@
 // 拖拽上传不支持 functions 文件夹，但支持 _worker.js，所以转发逻辑放这里，这个文件不能少。
 // GET /api/hot-sources      -> 热点榜上游接口，边缘缓存 15 秒
 // GET /api/hot-money-radar  -> 龙虎榜上游接口（可带 ?date=YYYY-MM-DD），边缘缓存 1 小时，历史日期 7 天
-// GET /api/yidong?type=hot|index|many|zdjk -> 旧热门股异动（保留兼容）
-// GET /api/yidong-alert?type=zt|zb|dt|qs -> 异动提醒：东财涨停/炸板/跌停/强势池，边缘缓存 15 秒
+// GET /api/yidong?type=hot|index|many|zdjk -> 异动提醒：开盘啦偏离值四接口，边缘缓存 30 秒
 // 其余请求交给静态资源。上游是未公开接口、无跨域支持，靠这里转发+缓存，不要改成高频刷新。
 const HOT_UPSTREAM = "https://ashareradar.com/api/hot-sources";
 const LONGHU_UPSTREAM = "https://ashareradar.com/api/hot-money-radar";
@@ -41,23 +40,6 @@ export default {
     if (url.pathname === "/api/hot-money-radar") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       return handleLonghu(request, url, ctx);
-    }
-    if (url.pathname === "/api/yidong-alert") {
-      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
-      const pools = { zt: "getTopicZTPool", zb: "getTopicZBPool", dt: "getTopicDTPool", qs: "getTopicQSPool" };
-      const type = url.searchParams.get("type") || "";
-      const pool = pools[type];
-      if (!pool) return json({ error: "参数不对：type 只能是 zt/zb/dt/qs" }, 400);
-      const date = shanghaiToday().replace(/-/g, "");
-      const sort = type === "zt" || type === "zb" ? "fbt%3Aasc" : "zdp%3Adesc";
-      return proxy(request, ctx, {
-        upstream: `https://push2ex.eastmoney.com/${pool}?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=200&sort=${sort}&date=${date}`,
-        referer: "https://quote.eastmoney.com/ztb/detail",
-        cacheSeconds: 15, staleSeconds: 30,
-        cachePath: "/api/yidong-alert?type=" + type + "&d=" + date,
-        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "数据源返回的异动数据不完整",
-        skipCache: (data) => !data.data.pool.length,
-      });
     }
     if (url.pathname === "/api/yidong") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
