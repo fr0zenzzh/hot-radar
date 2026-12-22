@@ -146,6 +146,10 @@
   .hmtags { white-space:normal; min-width:150px; line-height:2; }
   .hmtag { display:inline-block; padding:1px 8px; margin:0 4px 2px 0; border-radius:6px; font-size:12px; font-weight:700; border:1px solid; white-space:nowrap; }
   .hmtag .amt { font-weight:600; opacity:.85; margin-left:4px; font-variant-numeric:tabular-nums; }
+  .hmentry { line-height:1.9; white-space:normal; }
+  .hmseat { font-size:11px; color:#6e6e73; font-weight:500; }
+  .hmplain { font-size:12px; font-weight:600; color:#1d1d1f; }
+  .hmamt { font-size:11px; color:#6e6e73; font-weight:600; margin-left:4px; font-variant-numeric:tabular-nums; }
   .lianban { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; white-space:nowrap; }
   .lianban.first { background:#ffedd5; color:#9a3412; border-color:#fed7aa; }
   .lh-stock-sub { font-size:11px; color:#6e6e73; font-weight:500; white-space:normal; line-height:1.45; max-width:220px; }
@@ -532,28 +536,59 @@ function hmTag(name, net){
   else { let h=0; for (const ch of name) h=(h*31+ch.charCodeAt(0))>>>0; c = HM_COLORS[h%HM_COLORS.length]; }
   return `<span class="hmtag" style="background:${c[0]};color:${c[1]};border-color:${c[2]}">${esc(name)}<span class="amt">${syi(net)}</span></span>`;
 }
+function shortSeat(name){
+  return String(name||"").replace(/股份有限公司|有限责任公司/g,"").replace(/证券营业部$/,"");
+}
 function lhHotTags(s, side){
-  // 优先用游资归因标签；没有归因时用席位身份（机构/陆股通/量化/游资名）兜底
-  let items = (s.attributions || [])
-    .filter(a=>a.hotMoneyName)
-    .map(a=>({ name:a.hotMoneyName, net:a.net||0 }));
-  if (!items.length) {
-    const seen = new Set();
-    [...(s.buyers||[]), ...(s.sellers||[])].forEach(r=>{
-      const name = (r.groupName && r.groupName !== r.seat) ? r.groupName
-        : (r.identityType && r.identityType !== "营业部" ? r.seat : "");
-      if (!name || seen.has(name)) return;
-      seen.add(name);
-      items.push({ name, net:r.net||0 });
-    });
-  }
-  // 同名合并
-  const m = new Map();
-  items.forEach(x=>m.set(x.name,(m.get(x.name)||0)+x.net));
-  items = [...m.entries()].map(([name,net])=>({name,net}))
+  // 按席位净额方向分列：净买入进买入游资列，净卖出进卖出游资列。
+  // 每列显示净额最大的3个席位：有游资/机构/股通标签的显示彩色框+营业部简称，
+  // 没标签的直接显示营业部简称，方便判断是哪个游资/席位在买还是卖。
+  const bySeat = new Map();
+  const seenId = new Set();
+  [...(s.buyers||[]), ...(s.sellers||[])].forEach(r=>{
+    const id = r.id || (r.seat + r.buy + r.sell);
+    if (seenId.has(id)) return;
+    seenId.add(id);
+    const seatShort = shortSeat(r.seat);
+    let tag = "";
+    if (r.groupName && r.groupName !== r.seat) tag = r.groupName;
+    else if (r.identityType === "机构") tag = "机构专用";
+    else if (r.identityType === "陆股通") tag = "沪深股通";
+    else if (r.identityType && r.identityType !== "营业部") tag = r.seat;
+    const key = seatShort + "|" + (r.net||0);
+    if (!bySeat.has(key)) bySeat.set(key, { tag, seat:seatShort, full:r.seat, net:r.net||0 });
+  });
+  // 游资归因里有、披露席位里没对上的，补进来；对上的给营业部补标签
+  (s.attributions || []).filter(a=>a.hotMoneyName).forEach(a=>{
+    const tag = /股通专用$/.test(a.hotMoneyName) ? "沪深股通" : a.hotMoneyName;
+    const seatShort = shortSeat(a.seat);
+    let hit = null;
+    bySeat.forEach(v=>{ if (!hit && v.seat === seatShort) hit = v; });
+    if (hit) { if (!hit.tag) hit.tag = tag; return; }
+    const key = seatShort + "|" + (a.net||0);
+    if (!bySeat.has(key)) bySeat.set(key, { tag, seat:seatShort, full:a.seat, net:a.net||0 });
+  });
+  // 机构专用 / 沪深股通可能有多条披露，合并成一条
+  const merged = new Map();
+  bySeat.forEach(v=>{
+    if (v.tag === "机构专用" || v.tag === "沪深股通") {
+      const cur = merged.get(v.tag);
+      if (cur) cur.net += v.net; else merged.set(v.tag, { ...v });
+    } else merged.set(v.seat + "|" + v.net + "|" + v.tag, v);
+  });
+  const items = [...merged.values()]
     .filter(x=>side==="buy" ? x.net>0 : x.net<0)
-    .sort((a,b)=>side==="buy" ? b.net-a.net : a.net-b.net);
-  return items.length ? items.map(x=>hmTag(x.name,x.net)).join("") : '<span class="flat">—</span>';
+    .sort((a,b)=>Math.abs(b.net)-Math.abs(a.net))
+    .slice(0,3);
+  if (!items.length) return '<span class="flat">—</span>';
+  return items.map(x=>{
+    if (x.tag) {
+      const seatHtml = (x.seat && x.seat !== x.tag && x.seat !== "机构专用" && !/股通专用$/.test(x.seat))
+        ? `<span class="hmseat" title="${esc(x.full)}">${esc(x.seat)}</span>` : "";
+      return `<div class="hmentry">${hmTag(x.tag, x.net)}${seatHtml}</div>`;
+    }
+    return `<div class="hmentry"><span class="hmplain" title="${esc(x.full)}">${esc(x.seat)}</span><span class="hmamt">${syi(x.net)}</span></div>`;
+  }).join("");
 }
 function lhShiftDate(days){
   if (!LH || !LH.date) return;
@@ -589,19 +624,16 @@ function renderLhStocks(){
         <td>${lb ? `<span class="lianban${lb===1?" first":""}">${lb===1?"首板":lb+"连板"}</span>` : '<span class="flat">—</span>'}</td>
         <td class="hmtags">${lhHotTags(s,"buy")}</td>
         <td class="hmtags">${lhHotTags(s,"sell")}</td></tr>`;
-      const detail = `<tr class="seatrow"><td colspan="6">${lhDetail(s)}</td></tr>`;
-      return main + detail;
+      return main;
     }).join("")}</tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   $("lhBody").innerHTML = lhFiltersHtml() + body +
-    `<div class="lh-note">买入 / 卖出游资按游资标签净额分边，彩色框后数字为该标签净额；标签为供应商关联标注，不代表实际交易人。连板数来自当日涨停池，没涨停的显示 —。每只股票下面是买入 / 卖出席位明细。单日与三日榜金额有重叠，全部视图不要把两类直接相加。</div>`;
+    `<div class="lh-note">买入 / 卖出游资按席位净额方向分列，每列显示净额最大的 3 个席位：彩色框是游资 / 机构 / 股通标签，后面是营业部名，没标签的直接显示营业部名，数字为该席位净额；标签为供应商关联标注，不代表实际交易人。连板数来自当日涨停池，没涨停的显示 —。单日与三日榜金额有重叠，全部视图不要把两类直接相加。</div>`;
   document.querySelectorAll("#lhBody tr.lhrow").forEach(tr => {
     tr.onclick = e => {
       const link = e.target.closest("[data-link]");
       if (link) linkStock(link.dataset.link, link.dataset.name);
     };
   });
-  document.querySelectorAll("#lhBody [data-hist]").forEach(b =>
-    b.onclick = e => { e.stopPropagation(); loadLhHistory(b.dataset.hist); });
   document.querySelectorAll("#lhBody [data-lhshift]").forEach(b =>
     b.onclick = () => lhShiftDate(+b.dataset.lhshift));
   loadLhLianban(LH.date);
