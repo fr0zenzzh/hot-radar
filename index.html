@@ -39,6 +39,10 @@
   .res-head .d { font-size:12px; color:#6e6e73; }
   table { width:100%; border-collapse:collapse; }
   th { text-align:left; color:#6e6e73; font-weight:600; font-size:11px; padding:8px 8px 6px; }
+
+  th.sortable { cursor:pointer; user-select:none; white-space:nowrap; }
+  th.sortable:hover { color:#0071ec; }
+  th .sarrow { font-size:9px; margin-left:3px; color:#f5820b; }
   td { padding:6px 8px; white-space:nowrap; border-top:1px solid rgba(60,60,67,.08); }
   tbody tr:first-child td{border-top:none}
   tr.row { cursor:pointer; min-height:28px; }
@@ -287,6 +291,7 @@ function render(){
   }).join("");
   document.querySelectorAll("#hotPage tr.row").forEach(tr =>
     tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+  enhanceSort($("hotPage"));
 }
 
 // 固定顺序与显示名，与桌面版一致（平台名标清）
@@ -428,6 +433,7 @@ function renderLonghu(){
       renderLonghu();
     };
   });
+  enhanceSort($("lhBody"));
 }
 // 龙虎榜一天一更：按日期缓存，打开页签才拉，同一天不重复刷（手动点「立即刷新」可强制重拉）
 const lhCache = new Map();
@@ -519,6 +525,7 @@ function renderYidong(){
       '<th>代码</th><th>名称</th><th>监控开始</th><th>监控结束</th><th class="num">剩余</th><th class="num">涨幅</th><th class="num">参考价</th>', zdjkRows);
   document.querySelectorAll("#yidongPage tr.row").forEach(tr =>
     tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+  enhanceSort($("yidongPage"));
 }
 async function loadYidong(force){
   if (ydLoading || (ydLoaded && !force)) return;
@@ -564,6 +571,74 @@ $("refreshBtn").onclick = () => {
 };
 $("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); };
 $("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); };
+
+// ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
+const sortState = {}; // key: 表标识 -> {col, dir}
+function sortKeyOf(table){
+  const sec = table.closest("section");
+  const head = sec ? (sec.querySelector(".board-head,.yd-head,.res-head,.lh-head,.sh")?.textContent || "") : "";
+  const ths = [...table.querySelectorAll("thead th")].map(t=>t.textContent.replace(/[▲▼]/g,"").trim()).join("|");
+  return head.trim() + "::" + ths;
+}
+function cellVal(tr, col){
+  const td = tr.children[col];
+  if (!td) return {n:NaN, s:""};
+  const s = td.textContent.trim();
+  if (!s || s==="--" || s==="—") return {n:NaN, s};
+  if (s.includes("已触发")) return {n:-1e9, s};
+  const m = s.replace(/,/g,"").match(/^[+\-]?\d+(\.\d+)?/);
+  if (m) {
+    let n = parseFloat(m[0]);
+    if (s.includes("亿")) n *= 1e8; else if (s.includes("万")) n *= 1e4;
+    return {n, s};
+  }
+  // 数字不在开头时（如日期）按文本比
+  return {n:NaN, s};
+}
+function applySort(table, col, dir){
+  const tbody = table.querySelector("tbody");
+  if (!tbody) return;
+  // 龙虎榜席位明细行跟主行成组移动
+  const groups = [];
+  [...tbody.children].forEach(tr=>{
+    if (tr.classList.contains("seatrow") && groups.length) groups[groups.length-1].push(tr);
+    else groups.push([tr]);
+  });
+  groups.sort((a,b)=>{
+    const va = cellVal(a[0], col), vb = cellVal(b[0], col);
+    const aNaN = !isFinite(va.n), bNaN = !isFinite(vb.n);
+    if (aNaN && bNaN) return va.s.localeCompare(vb.s, "zh") * dir;
+    if (aNaN) return 1; if (bNaN) return -1; // 空值永远沉底
+    return (va.n - vb.n) * dir;
+  });
+  groups.forEach(g=>g.forEach(tr=>tbody.appendChild(tr)));
+  table.querySelectorAll("thead th").forEach((th,i)=>{
+    const old = th.querySelector(".sarrow"); if (old) old.remove();
+    if (i===col) th.insertAdjacentHTML("beforeend", `<span class="sarrow">${dir<0?"▼":"▲"}</span>`);
+  });
+}
+function enhanceSort(root){
+  (root||document).querySelectorAll("table").forEach(table=>{
+    const key = sortKeyOf(table);
+    table.querySelectorAll("thead th").forEach((th,col)=>{
+      if (!th.textContent.trim()) return;
+      th.classList.add("sortable");
+      th.title = "点表头排序，再点切换升降";
+      th.onclick = ()=>{
+        const cur = sortState[key];
+        // 首次点：数值列（.num）和名次以外默认降序，名次/文本默认升序
+        let dir;
+        if (cur && cur.col===col) dir = -cur.dir;
+        else dir = th.classList.contains("num") ? -1 : 1;
+        sortState[key] = {col, dir};
+        applySort(table, col, dir);
+      };
+    });
+    const st = sortState[key];
+    if (st) applySort(table, st.col, st.dir); // 自动刷新重渲染后保持排序
+  });
+}
+
 refresh(false);
 let timer = setInterval(() => { refresh(false); if (currentTab === "yidong") loadYidong(true); }, 30000);
 document.addEventListener("visibilitychange", () => {
