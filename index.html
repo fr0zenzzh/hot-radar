@@ -35,8 +35,9 @@
   th { text-align:left; color:#6e6e73; font-weight:600; font-size:11px; padding:8px 8px 6px; }
   td { padding:6px 8px; white-space:nowrap; border-top:1px solid rgba(60,60,67,.08); }
   tbody tr:first-child td{border-top:none}
-  tr.row { cursor:pointer; min-height:28px; }
-  tr.row:hover td { background:rgba(0,113,236,.06) !important; }
+  tr.row { min-height:28px; }
+  tr.lhrow { cursor:pointer; }
+  tr.lhrow:hover td { background:rgba(0,113,236,.06) !important; }
   .resonance td, .resonance th { padding-left:20px; }
   th.num,td.num{text-align:right;padding-right:16px}
   .rank { display:inline-block; min-width:22px; text-align:center; padding:1px 5px; border-radius:6px; font-weight:600; color:#6e6e73; font-size:12px; font-variant-numeric:tabular-nums; }
@@ -152,7 +153,7 @@
 <section class="card resonance">
   <div class="res-head">
     <span class="t">共振 TOP10</span>
-    <span class="d">同一只股票出现在越多榜单排名越靠前 · 点股票打开东方财富网页行情并复制代码</span>
+    <span class="d">同一只股票出现在越多榜单排名越靠前</span>
   </div>
   <div id="resBody"><div class="loading">加载中…</div></div>
 </section>
@@ -164,7 +165,7 @@
 <section class="card resonance lh">
   <div class="lh-head">
     <span class="t">龙虎榜</span>
-    <span class="d" id="lhMeta">收盘后披露，一天一更 · 按净买入排序 · 点股票名打开东方财富网页行情，点「席位」展开买卖明细</span>
+    <span class="d" id="lhMeta">收盘后披露，一天一更 · 按净买入排序 · 点「席位」展开买卖明细</span>
     <div class="spacer"></div>
     <input type="date" id="lhDate">
     <button id="lhQuery" class="primary">查这一天</button>
@@ -173,7 +174,7 @@
   <div id="lhBody"><div class="loading">打开页签后加载…</div></div>
 </section>
 </div>
-<div class="foot">网页版点股票打开东方财富网页行情并复制代码，联动电脑上的行情软件请用桌面版 · 热点榜每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div class="foot">热点榜每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -204,37 +205,19 @@ function toast(msg, bad){
   toastTimer = setTimeout(() => t.className = "", 3600);
 }
 
-// 网页版点股票：打开东方财富网页行情并复制代码（联动不了电脑上的行情软件，那是桌面版的事）
-function marketPrefix(code){
-  if (/^(6|9|5)/.test(code)) return "sh";
-  if (/^(4|8)/.test(code)) return "bj";
-  return "sz";
-}
-function linkStock(code, name){
-  if (!/^\d{6}$/.test(code || "")) return;
-  window.open("https://quote.eastmoney.com/" + marketPrefix(code) + code + ".html", "_blank", "noopener");
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(code)
-      .then(() => toast(`已打开 ${name}（${code}）东财网页行情，代码已复制`))
-      .catch(() => toast(`已打开 ${name}（${code}）东财网页行情`));
-  } else {
-    toast(`已打开 ${name}（${code}）东财网页行情`);
-  }
-}
-
 function render(){
   if (!DATA) return;
   const st = $("status");
   if (DATA.error) {
     st.innerHTML = `已更新 ${esc(DATA.time)} · 每30秒自动刷新 · <span class="err">本次拉取失败：${esc(DATA.error)}（显示上次数据）</span>`;
   } else {
-    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新 · 点股票打开东方财富网页行情并复制代码`;
+    st.textContent = `已更新 ${DATA.time} · 每30秒自动刷新`;
   }
   // 共振
   const res = DATA.resonance.filter(match);
   $("resBody").innerHTML = res.length ? `<div class="tablewrap"><table>
     <thead><tr><th style="width:70px">名次</th><th>股票</th><th>代码</th><th>上榜数</th><th class="num">涨跌幅</th><th>出现在哪些榜</th></tr></thead>
-    <tbody>${res.map((r,i)=>`<tr class="row" data-code="${esc(r.code)}" data-name="${esc(r.name)}">
+    <tbody>${res.map((r,i)=>`<tr class="row">
       <td>${rankBadge(i+1)}</td><td class="name">${esc(r.name)}</td><td class="code">${esc(r.code)}</td>
       <td class="cnt">${r.count}个榜</td><td class="num">${chg(r.change)}</td><td class="boards">${esc(r.boards)}</td></tr>`).join("")}
     </tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
@@ -244,7 +227,7 @@ function render(){
     const items = b.items.filter(match);
     const body = items.length ? `<table>
       <thead><tr><th style="width:52px">名次</th><th>股票</th><th>代码</th><th class="num">涨跌幅</th><th class="num">热度</th></tr></thead>
-      <tbody>${items.map(it=>`<tr class="row" data-code="${esc(it.code)}" data-name="${esc(it.name)}">
+      <tbody>${items.map(it=>`<tr class="row">
         <td>${rankBadge(it.rank)}</td><td class="name">${esc(it.name)}</td><td class="code">${esc(it.code)}</td>
         <td class="num">${chg(it.change)}</td><td class="heat num">${esc(it.heat || "--")}</td></tr>`).join("")}
       </tbody></table>` : '<div class="empty">没有匹配的股票</div>';
@@ -253,8 +236,6 @@ function render(){
         ${esc(b.title)}<span class="top10">前10</span>
       </div>${body}</section>`;
   }).join("");
-  document.querySelectorAll("#hotPage tr.row").forEach(tr =>
-    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
 }
 
 // 固定顺序与显示名，与桌面版一致（平台名标清）
@@ -356,7 +337,7 @@ function renderLonghu(){
     $("lhBody").innerHTML = `<div class="empty">没拉到：${esc(LH.error)}</div>`;
     return;
   }
-  $("lhMeta").textContent = `${LH.date} 披露 · 共${LH.stocks.length}只上榜 · 按净买入排序 · 点股票名打开东方财富网页行情，点「席位」展开明细`;
+  $("lhMeta").textContent = `${LH.date} 披露 · 共${LH.stocks.length}只上榜 · 按净买入排序 · 点「席位」展开明细`;
   if (LH.date) $("lhDate").value = LH.date;
   const stocks = LH.stocks.filter(s => !query || String(s.name || "").includes(query) || String(s.code || "").includes(query));
   $("lhBody").innerHTML = stocks.length ? `<div class="tablewrap"><table>
@@ -365,7 +346,7 @@ function renderLonghu(){
       const i = LH.stocks.indexOf(s);
       const main = `<tr class="row lhrow" data-i="${i}">
         <td>${rankBadge(i+1)}</td>
-        <td class="name" data-link="${esc(s.code)}" data-name="${esc(s.name)}" title="点股票名打开东方财富网页行情">${esc(s.name)}</td>
+        <td class="name">${esc(s.name)}</td>
         <td class="code">${esc(s.code)}</td>
         <td><span class="period ${s.period==="3d"?"d3":""}">${s.period==="3d"?"三日":"单日"}</span></td>
         <td class="num">${chg(s.change)}</td>
@@ -380,9 +361,7 @@ function renderLonghu(){
       return main + detail;
     }).join("")}</tbody></table></div>` : '<div class="empty">没有匹配的股票</div>';
   document.querySelectorAll("#lhBody tr.lhrow").forEach(tr => {
-    tr.onclick = e => {
-      const link = e.target.closest("[data-link]");
-      if (link) { linkStock(link.dataset.link, link.dataset.name); return; }
+    tr.onclick = () => {
       const i = +tr.dataset.i;
       lhOpen = lhOpen === i ? -1 : i;
       renderLonghu();
