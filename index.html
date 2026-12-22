@@ -110,8 +110,8 @@
   .space.warn { color:#c2410c; }
 
   .yd-subtabs { display:flex; gap:6px; background:#fff; border-radius:14px; padding:6px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04); }
-  .yd-subtabs button { flex:1; height:40px; border-radius:10px; background:rgba(120,120,128,.10); color:#3a3a3c; font-size:15px; }
-  .yd-subtabs button.on { background:#3a3a3c; color:#fff; box-shadow:inset 0 -3px 0 #f5820b; }
+  .yd-subtabs button { flex:1; height:40px; border-radius:10px; background:rgba(120,120,128,.10); color:#3a3a3c; font-size:15px; border:2px solid transparent; }
+  .yd-subtabs button.on { background:#fff; color:#9a3412; border-color:#f5820b; box-shadow:0 1px 4px rgba(245,130,11,.18); }
   .yd-name { font-size:15px; font-weight:700; color:#1c1c1e; line-height:1.35; }
   .yd-sub { font-size:11px; color:#6e6e73; font-weight:500; line-height:1.5; font-variant-numeric:tabular-nums; }
   .yd-tag { display:inline-block; padding:0 6px; margin-left:6px; border-radius:5px; font-size:11px; font-weight:600; background:#fff1e6; color:#c2410c; border:1px solid #fed7aa; vertical-align:1px; }
@@ -134,6 +134,12 @@
   .lh-filters button.on { background:#f5820b; color:#fff; }
   .lh-filters .sep { width:1px; height:20px; background:rgba(60,60,67,.18); margin:0 2px; }
   .lh-note { padding:8px 20px 14px; color:#6e6e73; font-size:12px; white-space:normal; }
+  .lh-total-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:14px 20px 4px; }
+  @media (max-width:900px){ .lh-total-grid{ grid-template-columns:1fr; padding:12px 12px 2px; } }
+  .lh-total-grid .seatbox table { min-width:0; }
+  .lh-total-grid .seatbox .sh { display:flex; align-items:center; gap:8px; }
+  .lh-total-grid .seatbox .sh .go { margin-left:auto; height:24px; padding:0 10px; font-size:11px; border-radius:999px; background:rgba(255,255,255,.75); color:#3a3a3c; }
+  .lh-subtabs button { padding:0 6px; }
   .seatmeta { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .seatmeta span { background:#fff; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; color:#3a3a3c; box-shadow:0 1px 3px rgba(0,0,0,.05); }
   .histbtn { height:30px; padding:0 14px; border-radius:999px; background:#3a3a3c; color:#fff; font-size:12px; }
@@ -225,9 +231,11 @@
 <div id="longhuPage" class="hidden">
 <div id="lhStats"></div>
 <div class="yd-subtabs lh-subtabs" id="lhSubtabs">
-  <button data-lhsub="stocks" class="on">个股榜单</button>
-  <button data-lhsub="seats">营业部排行</button>
-  <button data-lhsub="hotmoney">游资 / 机构动向</button>
+  <button data-lhsub="total" class="on">总榜</button>
+  <button data-lhsub="stocks">股票</button>
+  <button data-lhsub="inst">机构</button>
+  <button data-lhsub="hotmoney">游资</button>
+  <button data-lhsub="seats">营业部</button>
 </div>
 <section class="card resonance lh">
   <div class="lh-head">
@@ -412,7 +420,7 @@ async function refresh(manual){
 
 // ---- 龙虎榜 ----
 let LH = null, lhLoaded = false, lhLoading = false, lhOpen = -1;
-let lhSub = "stocks", lhPeriod = "all", lhSeatOpen = "", lhHist = {};
+let lhSub = "total", lhPeriod = "all", lhSeatOpen = "", lhHist = {};
 const yi = v => {
   if (!isFinite(v)) return "--";
   const a = Math.abs(v);
@@ -538,7 +546,7 @@ function renderLhStocks(){
 }
 function aggregateSeats(){
   const m = new Map();
-  LH.relations.filter(lhPeriodOk).forEach(r=>{
+  LH.relations.filter(r=>lhPeriodOk(r) && r.identityType==="营业部").forEach(r=>{
     let a = m.get(r.seat);
     if (!a) { a = { seat:r.seat, groupName:r.groupName, identityType:r.identityType, buy:0, sell:0, net:0, stocks:new Map() }; m.set(r.seat, a); }
     a.buy += r.buy||0; a.sell += r.sell||0; a.net += r.net||0;
@@ -574,7 +582,7 @@ function renderLhSeats(){
       return main + detail;
     }).join("")}</tbody></table></div>` : '<div class="empty">没有匹配的席位</div>';
   $("lhBody").innerHTML = lhFiltersHtml() + body +
-    `<div class="lh-note">按本期全部披露汇总前100个席位，默认按净额排序，点表头可换排序。营业部关联不代表实际交易人。</div>`;
+    `<div class="lh-note">只汇总营业部席位（机构、游资标签、量化、陆股通见对应页签），按本期披露汇总前100个，默认按净额排序，点表头可换排序。营业部关联不代表实际交易人。</div>`;
   document.querySelectorAll("#lhBody tr.lhseatrow").forEach(tr =>
     tr.onclick = () => { lhSeatOpen = lhSeatOpen === tr.dataset.seat ? "" : tr.dataset.seat; renderLonghu(); });
   document.querySelectorAll("#lhBody .seatrow tr.row").forEach(tr =>
@@ -583,7 +591,7 @@ function renderLhSeats(){
 function renderLhHotMoney(){
   const m = new Map();
   LH.attributions.forEach(a=>{
-    if (!a.hotMoneyName) return;
+    if (!a.hotMoneyName || a.hotMoneyName==="机构专用" || a.hotMoneyName==="深股通专用" || a.hotMoneyName==="沪股通专用") return;
     let x = m.get(a.hotMoneyName);
     if (!x) { x = { name:a.hotMoneyName, buy:0, sell:0, net:0, stocks:new Map() }; m.set(a.hotMoneyName, x); }
     x.buy += a.buy||0; x.sell += a.sell||0; x.net += a.net||0;
@@ -592,7 +600,7 @@ function renderLhHotMoney(){
   let list = [...m.values()].sort((a,b)=>b.net-a.net);
   if (query) list = list.filter(x=>x.name.includes(query) || [...x.stocks.values()].some(a=>String(a.name).includes(query)||String(a.code).includes(query)));
   const body = list.length ? `<div class="tablewrap"><table>
-    <thead><tr><th style="width:60px">名次</th><th>游资 / 机构标签</th><th class="num">参与股数</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净额</th><th>参与股票</th></tr></thead>
+    <thead><tr><th style="width:60px">名次</th><th>游资标签</th><th class="num">参与股数</th><th class="num">买入</th><th class="num">卖出</th><th class="num">净额</th><th>参与股票</th></tr></thead>
     <tbody>${list.map((x,i)=>`<tr>
       <td>${rankBadge(i+1)}</td><td class="name">${esc(x.name)}</td><td class="num money">${x.stocks.size}</td>
       <td class="num money">${yi(x.buy)}</td><td class="num money">${yi(x.sell)}</td>
@@ -600,7 +608,96 @@ function renderLhHotMoney(){
       <td class="reason">${[...x.stocks.values()].sort((a,b)=>(b.net||0)-(a.net||0)).slice(0,6).map(a=>`${esc(a.name)} ${syi(a.net)}`).join("、")}${x.stocks.size>6?" 等":""}</td></tr>`).join("")}
     </tbody></table></div>` : '<div class="empty">本期没有游资标签数据</div>';
   $("lhBody").innerHTML = body +
-    `<div class="lh-note">标签来自数据源的游资名录关联，未注明单日还是三日口径，不与个股榜单金额相加，也不认证实际交易人。</div>`;
+    `<div class="lh-note">只看游资标签（机构专用、深股通、沪股通已拆到「机构」页签）。标签来自数据源的游资名录关联，未注明单日还是三日口径，不与个股榜单金额相加，也不认证实际交易人。</div>`;
+}
+// 按资金类型把席位明细汇总到股票：机构 / 陆股通分开算
+function aggregateActorStocks(types){
+  const m = new Map();
+  LH.relations.filter(r=>lhPeriodOk(r) && types.includes(r.identityType)).forEach(r=>{
+    const k = r.code + "|" + r.period;
+    let a = m.get(k);
+    if (!a) { a = { code:r.code, name:r.name, change:r.change, period:r.period, buy:0, sell:0, net:0, rows:0, byType:{} }; m.set(k, a); }
+    a.buy += r.buy||0; a.sell += r.sell||0; a.net += r.net||0; a.rows++;
+    a.byType[r.identityType] = (a.byType[r.identityType]||0) + (r.net||0);
+  });
+  return [...m.values()].sort((a,b)=>b.net-a.net);
+}
+function renderLhInst(){
+  let list = aggregateActorStocks(["机构","陆股通"]);
+  if (query) list = list.filter(a=>String(a.name).includes(query) || String(a.code).includes(query));
+  const body = list.length ? `<div class="tablewrap"><table>
+    <thead><tr><th style="width:60px">名次</th><th>股票名称</th><th>代码</th><th>周期</th><th class="num">涨幅</th><th class="num">买入合计</th><th class="num">卖出合计</th><th class="num">机构净额</th><th class="num">陆股通净额</th><th class="num">席位条数</th></tr></thead>
+    <tbody>${list.map((a,i)=>`<tr class="row" data-code="${esc(a.code)}" data-name="${esc(a.name)}">
+      <td>${rankBadge(i+1)}</td><td class="name">${esc(a.name)}</td><td class="code">${esc(a.code)}</td>
+      <td><span class="period ${a.period==="3d"?"d3":""}">${a.period==="3d"?"三日":"单日"}</span></td>
+      <td class="num">${chg(a.change)}</td>
+      <td class="num money">${yi(a.buy)}</td><td class="num money">${yi(a.sell)}</td>
+      <td class="num money ${netCls(a.byType["机构"]||0)}">${a.byType["机构"]!=null?syi(a.byType["机构"]):"—"}</td>
+      <td class="num money ${netCls(a.byType["陆股通"]||0)}">${a.byType["陆股通"]!=null?syi(a.byType["陆股通"]):"—"}</td>
+      <td class="num money">${a.rows}</td></tr>`).join("")}
+    </tbody></table></div>` : '<div class="empty">本期没有机构 / 陆股通席位</div>';
+  $("lhBody").innerHTML = lhFiltersHtml() + body +
+    `<div class="lh-note">按股票汇总机构专用与陆股通席位，默认按机构加陆股通净额排序，点表头可换排序。同一只股票多个「机构专用」是不同机构，披露不写名字，只能合并看净额；买入 / 卖出为机构与陆股通合计。</div>`;
+  document.querySelectorAll("#lhBody tr.row").forEach(tr =>
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+}
+function lhTotalBox(idx, title, go, head, rows){
+  const [bg, fg] = PALETTE[idx % PALETTE.length];
+  return `<div class="seatbox">
+    <div class="sh" style="background:${bg};color:${fg}">${title}${go?`<button class="go" data-lhgoto="${go}">看全部 ›</button>`:""}</div>
+    ${rows ? `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">暂无数据</div>'}
+  </div>`;
+}
+function renderLhTotal(){
+  const stocks = LH.stocks.filter(s=>lhPeriodOk(s) && lhMatch(s)).slice().sort((a,b)=>(b.netValue||0)-(a.netValue||0));
+  const stockRows = list => list.slice(0,10).map(s=>`<tr class="row" data-code="${esc(s.code)}" data-name="${esc(s.name)}">
+    <td class="name">${esc(s.name)} <span class="code">${esc(s.code)}</span></td>
+    <td class="num">${chg(s.change)}</td>
+    <td class="num money ${netCls(s.netValue)}">${syi(s.netValue)}</td></tr>`).join("");
+  const types = ["机构","陆股通","游资标签","量化","营业部"];
+  const typeRows = types.map(t=>{
+    const rel = LH.relations.filter(r=>lhPeriodOk(r) && r.identityType===t);
+    if (!rel.length) return "";
+    const net = rel.reduce((a,r)=>a+(r.net||0),0);
+    const n = new Set(rel.map(r=>r.code)).size;
+    return `<tr><td class="name">${t}</td><td class="num money">${n} 只</td>
+      <td class="num money ${netCls(net)}">${syi(net)}</td></tr>`;
+  }).join("");
+  const hm = new Map();
+  LH.attributions.forEach(a=>{
+    if (!a.hotMoneyName || a.hotMoneyName==="机构专用" || a.hotMoneyName==="深股通专用" || a.hotMoneyName==="沪股通专用") return;
+    let x = hm.get(a.hotMoneyName);
+    if (!x) { x = { name:a.hotMoneyName, net:0, stocks:new Set() }; hm.set(a.hotMoneyName, x); }
+    x.net += a.net||0; x.stocks.add(a.code);
+  });
+  let hmList = [...hm.values()].sort((a,b)=>b.net-a.net);
+  if (query) hmList = hmList.filter(x=>x.name.includes(query));
+  const hmRows = hmList.slice(0,10).map(x=>`<tr>
+    <td class="name">${esc(x.name)}</td><td class="num money">${x.stocks.size} 只</td>
+    <td class="num money ${netCls(x.net)}">${syi(x.net)}</td></tr>`).join("");
+  let seats = aggregateSeats();
+  if (query) seats = seats.filter(a=>a.seat.includes(query));
+  const seatRows = seats.slice(0,10).map(a=>`<tr>
+    <td class="seatname">${esc(a.seat)}</td><td class="num money">${a.stocks.size} 只</td>
+    <td class="num money ${netCls(a.net)}">${syi(a.net)}</td></tr>`).join("");
+  const inst = aggregateActorStocks(["机构"]).filter(a=>!query || String(a.name).includes(query) || String(a.code).includes(query));
+  const instRows = inst.slice(0,10).map(a=>`<tr class="row" data-code="${esc(a.code)}" data-name="${esc(a.name)}">
+    <td class="name">${esc(a.name)} <span class="code">${esc(a.code)}</span></td>
+    <td class="num">${chg(a.change)}</td>
+    <td class="num money ${netCls(a.net)}">${syi(a.net)}</td></tr>`).join("");
+  $("lhBody").innerHTML = lhFiltersHtml() + `<div class="lh-total-grid">
+    ${lhTotalBox(1, "股票净买入 TOP10", "stocks", '<th>股票名称</th><th class="num">涨幅</th><th class="num">净额</th>', stockRows(stocks))}
+    ${lhTotalBox(7, "股票净卖出 TOP10", "stocks", '<th>卖出股票</th><th class="num">涨幅</th><th class="num">净额</th>', stockRows(stocks.slice().reverse()))}
+    ${lhTotalBox(4, "资金类型净额", "", '<th>资金类型</th><th class="num">参与股票</th><th class="num">净额</th>', typeRows)}
+    ${lhTotalBox(5, "机构净买入 TOP10", "inst", '<th>机构股票</th><th class="num">涨幅</th><th class="num">机构净额</th>', instRows)}
+    ${lhTotalBox(2, "游资净额 TOP10", "hotmoney", '<th>游资名称</th><th class="num">参与股票</th><th class="num">净额</th>', hmRows)}
+    ${lhTotalBox(3, "营业部净额 TOP10", "seats", '<th>营业部名称</th><th class="num">参与股票</th><th class="num">净额</th>', seatRows)}
+  </div>` +
+    `<div class="lh-note">总榜把股票、机构、游资、营业部拆开汇总，点「看全部」进对应页签。单日与三日榜金额有重叠，「全部」视图不要直接相加；游资标签未注明单日还是三日口径，不与个股金额相加。</div>`;
+  document.querySelectorAll("#lhBody [data-lhgoto]").forEach(b =>
+    b.onclick = () => { lhSub = b.dataset.lhgoto; renderLonghu(); });
+  document.querySelectorAll("#lhBody tr.row").forEach(tr =>
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
 }
 function renderLonghu(){
   if (!LH) return;
@@ -614,6 +711,8 @@ function renderLonghu(){
   renderLhStats();
   if (lhSub === "seats") renderLhSeats();
   else if (lhSub === "hotmoney") renderLhHotMoney();
+  else if (lhSub === "inst") renderLhInst();
+  else if (lhSub === "total") renderLhTotal();
   else renderLhStocks();
   document.querySelectorAll("#lhBody [data-lhperiod]").forEach(b =>
     b.onclick = () => { lhPeriod = b.dataset.lhperiod; lhOpen = -1; renderLonghu(); });
@@ -866,8 +965,10 @@ $("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu();
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
 function sortKeyOf(table){
+  const box = table.closest(".seatbox");
   const sec = table.closest("section");
-  const head = sec ? (sec.querySelector(".board-head,.yd-head,.res-head,.lh-head,.sh")?.textContent || "") : "";
+  const head = box ? (box.querySelector(".sh")?.textContent || "")
+    : (sec ? (sec.querySelector(".board-head,.yd-head,.res-head,.lh-head,.sh")?.textContent || "") : "");
   const ths = [...table.querySelectorAll("thead th")].map(t=>t.textContent.replace(/[▲▼]/g,"").trim()).join("|");
   return head.trim() + "::" + ths;
 }
