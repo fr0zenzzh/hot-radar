@@ -94,13 +94,39 @@
   .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   .foot { margin-top:16px; text-align:center; color:#6e6e73; font-size:12px; }
   @media (max-width:640px){
-    body { padding:10px; }
-    header.card { padding:14px 16px; gap:10px; }
-    header h1 { font-size:22px; }
-    .grid { grid-template-columns:1fr; }
-    input[type=text] { width:150px; }
-    .tabs button { padding:0 14px; }
+    body { padding:10px; font-size:12px; overflow-x:hidden; }
+    header.card { padding:14px; gap:10px; flex-direction:column; align-items:stretch; }
+    header h1 { font-size:21px; }
+    .spacer { display:none; }
+    .tabs { width:100%; }
+    .tabs button { flex:1; padding:0 8px; height:36px; }
+    .searchbox { flex-wrap:nowrap; width:100%; }
+    input[type=text] { flex:1; min-width:0; width:auto; height:36px; font-size:16px; }
+    .searchbox button { height:36px; padding:0 12px; white-space:nowrap; }
+    .grid { grid-template-columns:1fr; gap:12px; }
+    .resonance { margin-bottom:12px; }
+    .res-head, .lh-head { padding:12px 14px 9px; gap:6px; }
+    .res-head .t, .lh-head .t { font-size:16px; }
+    .res-head .d, .lh-head .d { font-size:11px; }
+    .tablewrap { overflow-x:auto; }
+    .resonance table { min-width:560px; }
+    .lh table { min-width:760px; }
     .resonance td, .resonance th { padding-left:12px; }
+    th { padding:7px 6px 5px; }
+    td { padding:6px; }
+    th.num, td.num { padding-right:10px; }
+    .board-head { padding:10px 14px; font-size:14px; }
+    .board table { width:100%; }
+    .board table td, .board table th { padding-left:10px; padding-right:2px; }
+    .board th.num, .board td.num { padding-right:10px; }
+    .rank { min-width:20px; padding:1px 4px; }
+    .lh-head input[type=date] { flex:1; min-width:0; height:36px; }
+    .lh-head button { height:36px; padding:0 12px; }
+    tr.seatrow td { padding:10px; }
+    .seatgrid { gap:10px; }
+    .seatbox table { min-width:0; }
+    .seatbox table td, .seatbox table th { padding-left:10px; }
+    .foot { font-size:11px; padding:0 4px; }
   }
 </style>
 </head>
