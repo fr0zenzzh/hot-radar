@@ -245,7 +245,7 @@
     .lh table { min-width:860px; }
     .yd table { min-width:760px; }
     .lh .seatbox table, .lh-total-grid .seatbox table { min-width:0; }
-    .seatbox { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .seatbox { overflow-x:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; overscroll-behavior-x:contain; overscroll-behavior-y:auto; }
     .yd-subtabs button { height:42px; font-size:15px; }
     .comp-limits button, .lh-filters button, .yd-filters button { height:34px; }
     input[type=date] { height:38px; font-size:16px; }
@@ -282,7 +282,7 @@
     .lh table { min-width:820px; }
     .yd table { min-width:700px; }
     .lh .seatbox table, .lh-total-grid .seatbox table, .seatbox table { min-width:0; }
-    .seatbox { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .seatbox { overflow-x:auto; -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y; overscroll-behavior-x:contain; overscroll-behavior-y:auto; }
     .seatbox td:first-child, .seatname { white-space:normal; word-break:break-word; }
     .yd-subtabs button { height:42px; font-size:14px; }
     .lh-subtabs button { font-size:13px; padding:0 2px; }
@@ -298,7 +298,7 @@
   }
 
   /* 滑动流畅度优化：手机/iPad 减少阴影重绘，横滑容器明确手势，标签列给足宽度 */
-  .tablewrap { touch-action:pan-x pan-y; overscroll-behavior:contain; }
+  .tablewrap { touch-action:pan-x pan-y; overscroll-behavior-x:contain; overscroll-behavior-y:auto; }
   table { border-collapse:separate; border-spacing:0; }
   .concept-tags { min-width:196px; max-width:240px; }
   .concept-tag { white-space:normal; word-break:break-all; }
@@ -312,7 +312,6 @@
     #resBody .comp-table th:nth-child(2), #resBody .comp-table td:nth-child(2) { box-shadow:none; border-right:1px solid rgba(60,60,67,.12); }
     .comp-table { min-width:1120px; }
     .concept-tags { min-width:200px; padding-right:16px; }
-    .yd-sec, .lh-stat { content-visibility:auto; contain-intrinsic-size:auto 320px; }
   }
 </style>
 </head>
