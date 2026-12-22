@@ -119,7 +119,17 @@
     .res-head .t, .lh-head .t { font-size:16px; }
     .res-head .d, .lh-head .d { font-size:11px; }
     .tablewrap { overflow-x:auto; }
-    .resonance table { min-width:680px; }
+    .resonance table { min-width:0; }
+    #resBody .tablewrap { overflow-x:hidden; }
+    #resBody table { width:100%; table-layout:fixed; }
+    #resBody th:nth-child(1), #resBody td:nth-child(1) { width:38px !important; }
+    #resBody th:nth-child(2), #resBody td:nth-child(2) { width:74px; }
+    #resBody th:nth-child(3), #resBody td:nth-child(3) { width:56px; }
+    #resBody th:nth-child(4), #resBody td:nth-child(4) { width:60px; }
+    #resBody td, #resBody th { padding-left:6px; padding-right:4px; }
+    #resBody td.num, #resBody th.num { padding-right:6px; }
+    #resBody .name { white-space:normal; word-break:break-all; }
+    #resBody .boards { white-space:normal; word-break:break-all; line-height:1.35; }
     .lh table { min-width:760px; }
     .yd table { min-width:820px; }
     .yd-sec { margin-bottom:12px; }
