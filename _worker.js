@@ -1,4 +1,4 @@
-// 热钱雷达 by 空闲 · 数据转发（Cloudflare Pages 高级模式）
+// 人气雷达 by 空闲 · 数据转发（Cloudflare Pages 高级模式）
 // 拖拽上传不支持 functions 文件夹，但支持 _worker.js，所以转发逻辑放这里，这个文件不能少。
 // GET /api/hot-sources      -> 热点榜上游接口，边缘缓存 15 秒
 // GET /api/hot-money-radar  -> 龙虎榜上游接口（可带 ?date=YYYY-MM-DD），边缘缓存 1 小时，历史日期 7 天
@@ -334,7 +334,7 @@ button.ghost{background:#e9e9ee;color:#1c1c1e}
 .err{color:#d70015;font-size:14px;min-height:20px}`;
 
 const STATS_HTML = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>访问统计 · 热钱雷达 by 空闲</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>访问统计 · 人气雷达 by 空闲</title>
 <style>${PAGE_STYLE}
 .wrap{max-width:980px;margin:0 auto}.card{max-width:none;margin:0 0 16px}
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
