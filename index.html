@@ -226,6 +226,76 @@
   .concept-tag { display:inline-block; padding:0 7px; margin:0 4px 2px 0; border-radius:6px; font-size:11px; font-weight:600; background:#fff1e6; color:#c2410c; border:1px solid #fed7aa; white-space:nowrap; }
   .comp-note { padding:8px 20px 12px; color:#6e6e73; font-size:12px; }
   @media (max-width:640px){ .comp-limits{margin-left:0} .comp-note{padding:8px 14px 10px} }
+
+  /* 三端适配：电脑保持原布局，iPad/手机表格横滑不挤压 */
+  html, body { max-width:100%; }
+  .card, .tablewrap, .seatbox { min-width:0; }
+  .tablewrap { max-width:100%; overscroll-behavior-x:contain; scrollbar-width:thin; }
+  @media (min-width:641px) and (max-width:1024px){
+    body { padding:12px; font-size:13px; overflow-x:hidden; }
+    header.card { padding:14px 16px; gap:12px; }
+    .title-main { font-size:30px; }
+    .spacer { display:none; }
+    .tabs { margin-left:auto; }
+    .tabs button { height:38px; padding:0 16px; font-size:14px; }
+    .searchbox { width:100%; flex-wrap:nowrap; }
+    input[type=text] { flex:1; min-width:0; width:auto; height:38px; font-size:16px; }
+    .searchbox button { height:38px; padding:0 16px; white-space:nowrap; }
+    .comp-table { min-width:1020px; }
+    .lh table { min-width:860px; }
+    .yd table { min-width:760px; }
+    .lh .seatbox table, .lh-total-grid .seatbox table { min-width:0; }
+    .seatbox { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .yd-subtabs button { height:42px; font-size:15px; }
+    .comp-limits button, .lh-filters button, .yd-filters button { height:34px; }
+    input[type=date] { height:38px; font-size:16px; }
+    .lh-head button { height:38px; }
+  }
+  @media (max-width:1024px){
+    /* 横滑时固定首列，滑到右边也知道是哪只票 */
+    .tablewrap th:first-child, .tablewrap td:first-child { position:sticky; left:0; z-index:2; background:#fff; box-shadow:1px 0 0 rgba(60,60,67,.10); }
+    .tablewrap thead th:first-child { z-index:3; }
+    .tablewrap tr.seatrow td:first-child { position:static; box-shadow:none; }
+    #resBody .comp-table th:nth-child(2), #resBody .comp-table td:nth-child(2) { position:sticky; left:54px; z-index:2; background:#fff; box-shadow:1px 0 0 rgba(60,60,67,.10); }
+    #resBody .comp-table thead th:nth-child(2) { z-index:3; }
+  }
+  @media (max-width:640px){
+    body { font-size:13px; }
+    table { font-size:13px; }
+    th { font-size:12px; }
+    .sub, .res-head .d, .lh-head .d, .comp-note, .lh-note, .yd-note { font-size:12px; line-height:1.55; }
+    .tabs button { height:40px; font-size:14px; padding:0 4px; }
+    .searchbox button { padding:0 10px; }
+    .comp-head { align-items:stretch; }
+    .comp-limits { width:100%; margin-left:0; }
+    .comp-limits button { flex:1; height:36px; padding:0 6px; font-size:14px; }
+    /* 覆盖旧共振榜的锁宽样式：综合榜手机端横滑，不挤压不裁切 */
+    #resBody .tablewrap { overflow-x:auto; }
+    #resBody table.comp-table { width:100%; min-width:1020px; table-layout:auto; }
+    #resBody th:nth-child(1), #resBody td:nth-child(1) { width:54px !important; min-width:54px; }
+    #resBody th:nth-child(2), #resBody td:nth-child(2) { width:auto; min-width:92px; }
+    #resBody th:nth-child(3), #resBody td:nth-child(3),
+    #resBody th:nth-child(4), #resBody td:nth-child(4) { width:auto; }
+    #resBody .name { white-space:nowrap; word-break:normal; font-size:14px; }
+    .score { font-size:15px; }
+    .concept-tag { font-size:12px; padding:1px 8px; }
+    .lh table { min-width:820px; }
+    .yd table { min-width:700px; }
+    .lh .seatbox table, .lh-total-grid .seatbox table, .seatbox table { min-width:0; }
+    .seatbox { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .seatbox td:first-child, .seatname { white-space:normal; word-break:break-word; }
+    .yd-subtabs button { height:42px; font-size:14px; }
+    .lh-subtabs button { font-size:13px; padding:0 2px; }
+    .lh-filters, .yd-filters { padding-left:14px; padding-right:14px; }
+    .lh-filters button, .yd-filters button { height:36px; padding:0 12px; font-size:13px; }
+    .lh-head input[type=date] { flex:1 1 150px; font-size:16px; }
+    .lh-head button { flex:1 1 auto; height:40px; }
+    .lh-stat { padding:10px 12px; }
+    .lh-stat .v { font-size:17px; }
+    .hmtag { font-size:12px; }
+    .yd-name, .yd-big { font-size:14px; }
+    #toast { max-width:calc(100vw - 32px); text-align:center; }
+  }
 </style>
 </head>
 <body>
