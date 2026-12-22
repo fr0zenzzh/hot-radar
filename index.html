@@ -10,14 +10,14 @@
   body { font-family:"Microsoft YaHei","微软雅黑",-apple-system,sans-serif; background:#f2f2f7; color:#1c1c1e; font-size:13px; line-height:1.45; padding:16px; user-select:none; cursor:default; }
   .card { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04); }
   header.card { display:flex; align-items:center; gap:16px; padding:16px 20px; margin-bottom:16px; }
-  header h1 { white-space:nowrap; line-height:1; }
+  header h1 { white-space:nowrap; line-height:1.3; padding-bottom:6px; }
   .title-main { font-size:34px; font-weight:800; letter-spacing:2px; color:#3a3a3c; }
   .title-main .hot { position:relative; }
-  .title-main .hot::after { content:""; position:absolute; left:2px; bottom:-7px; width:52px; height:5px; border-radius:3px; background:#f5820b; }
-  .title-main .radar { color:#f5820b; display:inline-block; transform:translateY(4px); }
-  .title-by { display:inline-block; font-size:13px; font-weight:600; letter-spacing:1px; color:#6e6e73; margin-left:8px; transform:translateY(10px) rotate(-3deg); }
+  .title-main .hot::after { content:""; position:absolute; left:2px; bottom:-4px; width:52px; height:5px; border-radius:3px; background:#f5820b; }
+  .title-main .radar { color:#f5820b; display:inline-block; transform:translateY(2px); }
+  .title-by { display:inline-block; font-size:13px; font-weight:600; letter-spacing:1px; color:#6e6e73; margin-left:8px; transform:translateY(5px) rotate(-3deg); }
   .title-by b { color:#f5820b; font-weight:800; }
-  .sub { color:#5f5f66; font-size:12px; margin-top:2px; }
+  .sub { color:#5f5f66; font-size:12px; margin-top:8px; }
   .sub .err { color:#c81e1e; }
   .spacer { flex:1; }
   .searchbox { display:flex; align-items:center; gap:8px; }
@@ -112,7 +112,7 @@
   @media (max-width:640px){
     body { padding:10px; font-size:12px; overflow-x:hidden; }
     header.card { padding:14px; gap:10px; flex-direction:column; align-items:stretch; }
-    .title-main { font-size:26px; } .title-by { font-size:12px; transform:translateY(7px) rotate(-3deg); }
+    .title-main { font-size:26px; } .title-by { font-size:12px; transform:translateY(4px) rotate(-3deg); }
     .spacer { display:none; }
     .tabs { width:100%; }
     .tabs button { flex:1; padding:0 8px; height:36px; }
