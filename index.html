@@ -296,6 +296,24 @@
     .yd-name, .yd-big { font-size:14px; }
     #toast { max-width:calc(100vw - 32px); text-align:center; }
   }
+
+  /* 滑动流畅度优化：手机/iPad 减少阴影重绘，横滑容器明确手势，标签列给足宽度 */
+  .tablewrap { touch-action:pan-x pan-y; overscroll-behavior:contain; }
+  table { border-collapse:separate; border-spacing:0; }
+  .concept-tags { min-width:196px; max-width:240px; }
+  .concept-tag { white-space:normal; word-break:break-all; }
+  @media (max-width:1024px){
+    .card, .yd-subtabs, .lh-stat, .seatbox, .seatmeta span { box-shadow:none; border:1px solid rgba(60,60,67,.10); }
+    .tabs button.on, .yd-subtabs button.on, .comp-limits button.on { box-shadow:none; }
+    tr.row:hover td { background:transparent !important; }
+    button:hover { filter:none; }
+    .tablewrap { overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; will-change:scroll-position; }
+    .tablewrap th:first-child, .tablewrap td:first-child,
+    #resBody .comp-table th:nth-child(2), #resBody .comp-table td:nth-child(2) { box-shadow:none; border-right:1px solid rgba(60,60,67,.12); }
+    .comp-table { min-width:1120px; }
+    .concept-tags { min-width:200px; padding-right:16px; }
+    .yd-sec, .lh-stat { content-visibility:auto; contain-intrinsic-size:auto 320px; }
+  }
 </style>
 </head>
 <body>
@@ -1243,11 +1261,35 @@ function enhanceSort(root){
 document.querySelectorAll("#compLimits button").forEach(b =>
   b.onclick = () => { compLimit = Number(b.dataset.limit); render(); });
 
+
+// 自动刷新重绘时保留各表横滑位置，避免滑到标签列又被拉回最左
+function wrapKeepScroll(name, pageId){
+  const orig = window[name];
+  if (typeof orig !== "function") return;
+  window[name] = function(){
+    const pos = [...document.querySelectorAll("#"+pageId+" .tablewrap")].map(e => e.scrollLeft);
+    const r = orig.apply(this, arguments);
+    document.querySelectorAll("#"+pageId+" .tablewrap").forEach((e,i) => { if (pos[i]) e.scrollLeft = pos[i]; });
+    return r;
+  };
+}
+wrapKeepScroll("render", "hotPage");
+wrapKeepScroll("renderLonghu", "longhuPage");
+wrapKeepScroll("renderYidong", "yidongPage");
+// 用户正在滑动时本轮自动刷新跳过，不打断手势
+let lastInteract = 0;
+document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {capture:true, passive:true});
+document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
+function autoTick(){
+  if (Date.now() - lastInteract < 4000) return;
+  refresh(false); if (currentTab === "yidong") loadYidong(true);
+}
+
 refresh(false);
-let timer = setInterval(() => { refresh(false); if (currentTab === "yidong") loadYidong(true); }, 30000);
+let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); timer = setInterval(() => { refresh(false); if (currentTab === "yidong") loadYidong(true); }, 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); timer = setInterval(autoTick, 30000); }
 });
 </script>
 </body>
