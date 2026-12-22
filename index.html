@@ -11,10 +11,12 @@
   .card { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04); }
   header.card { display:flex; align-items:center; gap:16px; padding:16px 20px; margin-bottom:16px; }
   header h1 { white-space:nowrap; line-height:1; }
-  .title-main { font-size:34px; font-weight:800; letter-spacing:2px; color:#1c1c1e; }
-  .title-main .hot { color:#d70015; }
+  .title-main { font-size:34px; font-weight:800; letter-spacing:2px; color:#3a3a3c; }
+  .title-main .hot { position:relative; }
+  .title-main .hot::after { content:""; position:absolute; left:2px; bottom:-7px; width:52px; height:5px; border-radius:3px; background:#f5820b; }
+  .title-main .radar { color:#f5820b; display:inline-block; transform:translateY(4px); }
   .title-by { display:inline-block; font-size:13px; font-weight:600; letter-spacing:1px; color:#6e6e73; margin-left:8px; transform:translateY(10px) rotate(-3deg); }
-  .title-by b { color:#0071ec; font-weight:800; }
+  .title-by b { color:#f5820b; font-weight:800; }
   .sub { color:#5f5f66; font-size:12px; margin-top:2px; }
   .sub .err { color:#c81e1e; }
   .spacer { flex:1; }
@@ -159,7 +161,7 @@
 <body>
 <header class="card">
   <div>
-    <h1><span class="title-main"><span class="hot">热钱</span>雷达</span><span class="title-by">by <b>空闲</b></span></h1>
+    <h1><span class="title-main"><span class="hot">热钱</span><span class="radar">雷达</span></span><span class="title-by">by <b>空闲</b></span></h1>
     <div class="sub" id="status">正在拉取数据…</div>
   </div>
   <div class="spacer"></div>
