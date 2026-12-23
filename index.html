@@ -1204,8 +1204,9 @@ function renderLhHotMoney(){
       <td class="num money">${yi(x.buy)}</td><td class="num money">${yi(x.sell)}</td>
       <td class="num money ${netCls(x.net)}">${syi(x.net)}</td>
       <td class="reason">${[...x.stocks.values()].sort((a,b)=>(b.net||0)-(a.net||0)).slice(0,6).map(a=>`${esc(a.name)} ${syi(a.net)}`).join("、")}${x.stocks.size>6?" 等":""}</td></tr>`).join("")}
-    </tbody></table></div>` : '<div class="empty">本期没有游资标签数据</div>';
-  $("lhBody").innerHTML = body +
+    </tbody></table></div>` : '<div class="empty">本期游资明细还没发布，晚点再来看看（可先查前一天）</div>';
+  const pending = !(LH.attributions && LH.attributions.length);
+  $("lhBody").innerHTML = (pending && list.length ? `<div class="lh-note">今日游资明细还没发布，先按龙虎榜席位标签汇总，明细到了会自动切换。</div>` : "") + body +
     `<div class="lh-note">只看游资标签（机构专用、深股通、沪股通已拆到「机构」页签）。标签来自数据源的游资名录关联，未注明单日还是三日口径，不与个股榜单金额相加，也不认证实际交易人。当日游资明细未到时，按席位标签汇总（同股同席位优先单日）。</div>`;
 }
 // 按资金类型把席位明细汇总到股票：机构 / 陆股通分开算
