@@ -78,7 +78,7 @@ export default {
         return json({ error: "codes 要逗号分隔的6位代码，最多200个" }, 400);
       const secids = codes.map(c => (/^[69]/.test(c) ? "1." : "0.") + c).join(",");
       return proxy(request, ctx, {
-        upstream: "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f12,f14&secids=" + secids,
+        upstream: "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f6,f8,f12,f14,f15,f16,f17,f18&secids=" + secids,
         referer: "https://quote.eastmoney.com/",
         cacheSeconds: 60,
         staleSeconds: 120,

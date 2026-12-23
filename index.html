@@ -76,7 +76,8 @@
   .loading { padding:60px; text-align:center; color:#6e6e73; font-size:15px; }
   .tabs { display:flex; gap:4px; background:rgba(120,120,128,.12); border-radius:10px; padding:4px; }
   .tabs button { background:transparent; border-radius:7px; padding:0 20px; color:#3a3a3c; }
-  .tabs button.on { background:#fff; color:#1c1c1e; box-shadow:0 1px 4px rgba(0,0,0,.12); }
+  .tabs button { border:2px solid transparent; }
+  .tabs button.on { background:#fff; color:#9a3412; border-color:#f5820b; box-shadow:0 1px 4px rgba(245,130,11,.18); }
   .lh-head { display:flex; align-items:center; gap:12px; padding:14px 20px 10px; border-bottom:1px solid rgba(60,60,67,.12); flex-wrap:wrap; }
   .lh-head .t { font-size:17px; font-weight:700; }
   .lh-head .t::before{content:"";display:inline-block;width:4px;height:16px;border-radius:2px;background:#e11d48;margin-right:8px;vertical-align:-2px}
@@ -212,8 +213,11 @@
   /* 连板晋级 */
   .lb-names { white-space:normal; line-height:1.7; min-width:180px; }
   .lb-broken { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; background:rgba(120,120,128,.12); color:#6e6e73; border:1px solid rgba(60,60,67,.15); white-space:nowrap; }
-  #lianbanPage table { min-width:980px; }
-  @media (max-width:640px){ #lianbanPage table { min-width:860px; } }
+  #lianbanPage table, #zuoriPage table { min-width:980px; }
+  @media (max-width:640px){ #lianbanPage table, #zuoriPage table { min-width:860px; } }
+  .zz-status { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; white-space:nowrap; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; }
+  .zz-status.zb { background:#ffedd5; color:#9a3412; border-color:#fed7aa; }
+  .zz-status.broken { background:rgba(120,120,128,.12); color:#6e6e73; border-color:rgba(60,60,67,.15); }
   /* 综合人气榜 */
   .comp-head { flex-wrap:wrap; }
   .comp-limits { margin-left:auto; display:flex; gap:6px; }
@@ -269,7 +273,7 @@
     table { font-size:13px; }
     th { font-size:12px; }
     .sub, .res-head .d, .lh-head .d, .comp-note, .lh-note, .yd-note { font-size:12px; line-height:1.55; }
-    .tabs button { height:40px; font-size:14px; padding:0 4px; }
+    .tabs button { height:40px; font-size:13px; padding:0 2px; white-space:nowrap; }
     .searchbox button { padding:0 10px; }
     .comp-head { align-items:stretch; }
     .comp-limits { width:100%; margin-left:0; }
@@ -332,6 +336,7 @@
     <button id="tabLonghu">龙虎榜</button>
     <button id="tabYidong">异动提醒</button>
     <button id="tabLianban">连板晋级</button>
+    <button id="tabZuori">昨日涨停</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -384,7 +389,10 @@
 <div id="lianbanPage" class="hidden">
   <div id="lbBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒与连板晋级每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="zuoriPage" class="hidden">
+  <div id="zzBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级与昨日涨停每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -1169,12 +1177,12 @@ function lbDateStr(d){
 }
 async function lbPool(date){
   const j = await fetchJSON("/api/ztpool?date=" + date);
-  return ((j.data && j.data.pool) || []).filter(x => x.zdp > -50);
+  return (j.data && j.data.pool) || []; // 原始池全保留，异常值（如 zdp=-100）在各页按口径过滤/标注
 }
 async function loadLianban(force){
   if (lbLoading || (lbLoaded && !force)) return;
   lbLoading = true;
-  if (!lbLoaded) $("lbBody").innerHTML = '<div class="card"><div class="loading">正在拉涨停池…</div></div>';
+  if (!lbLoaded) { $("lbBody").innerHTML = '<div class="card"><div class="loading">正在拉涨停池…</div></div>'; $("zzBody").innerHTML = '<div class="card"><div class="loading">正在拉涨停池…</div></div>'; }
   try {
     // 从今天往回找最近两个有涨停池的交易日（周末/盘前自动回退）
     const days = [];
@@ -1205,9 +1213,9 @@ async function loadLianban(force){
     }
     LB = {today, prev, zb, quotes};
     lbLoaded = true;
-    renderLianban();
+    renderLianban(); renderZuori();
   } catch(e) {
-    if (!lbLoaded) $("lbBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
+    if (!lbLoaded) { const m = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`; $("lbBody").innerHTML = m; $("zzBody").innerHTML = m; }
   } finally { lbLoading = false; }
 }
 function lbRow(x, extra){
@@ -1229,7 +1237,7 @@ const LB_HEAD = '<th>股票名称</th><th>连板</th><th class="num">涨幅</th>
 function renderLianban(){
   if (!LB) return;
   const {today, prev, zb, quotes} = LB;
-  const pool = today.pool, prevPool = prev.pool;
+  const pool = today.pool.filter(x => x.zdp > -50), prevPool = prev.pool.filter(x => x.zdp > -50);
   const todayByCode = {}; pool.forEach(x => todayByCode[x.c] = x);
   const maxLb = pool.reduce((m,x) => Math.max(m, x.lbc||1), 0);
   const lianCount = pool.filter(x => (x.lbc||1) >= 2).length;
@@ -1305,24 +1313,95 @@ function renderLianban(){
   enhanceSort($("lianbanPage"));
 }
 
+// ---- 昨日涨停（学 X看盘结构自己实现：昨日涨停股今日表现全表）----
+// 数据复用连板晋级同一批：昨日/今日涨停池、今日炸板池、批量行情（含今开/最高/最低/昨收）
+function zzPct(price, base){
+  const p = +price, b = +base;
+  return (isFinite(p) && p > 0 && isFinite(b) && b > 0) ? (p / b - 1) * 100 : NaN;
+}
+function renderZuori(){
+  if (!LB) return;
+  const {today, prev, zb, quotes} = LB;
+  const prevPool = prev.pool; // 全表含异常值，不丢票
+  const todayByCode = {}; today.pool.filter(x => x.zdp > -50).forEach(x => todayByCode[x.c] = x);
+  const zbByCode = {}; (zb || []).forEach(x => zbByCode[x.c] = x);
+  const rowsAll = prevPool.map(x => {
+    const t = todayByCode[x.c], z = zbByCode[x.c], q = quotes[x.c] || {};
+    const chgToday = t ? +t.zdp : (isFinite(+q.f3) ? +q.f3 : NaN);
+    const highPct = zzPct(q.f15, q.f18), lowPct = zzPct(q.f16, q.f18);
+    let status, cls = "";
+    if (t) status = "晋级" + lbLabel(t.lbc || (x.lbc || 1) + 1);
+    else if (z) { status = "炸板未回封"; cls = " zb"; }
+    else if (!isFinite(chgToday)) { status = "无行情"; cls = " broken"; }
+    else { status = (x.lbc || 1) >= 2 ? "断板" : "未连板"; cls = " broken"; }
+    return {x, t, z, q, chgToday, highPct, lowPct, status, cls};
+  });
+  const promoted = rowsAll.filter(r => r.t);
+  const promoRate = prevPool.length ? promoted.length / prevPool.length * 100 : NaN;
+  const withChg = rowsAll.filter(r => isFinite(r.chgToday));
+  const avg = withChg.length ? withChg.reduce((a,r) => a + r.chgToday, 0) / withChg.length : NaN;
+  const red = withChg.filter(r => r.chgToday > 0).length;
+  const redRate = withChg.length ? red / withChg.length * 100 : NaN;
+  const best = withChg.slice().sort((a,b) => b.chgToday - a.chgToday)[0];
+  const zbCnt = rowsAll.filter(r => r.z && !r.t).length;
+  const cards = [
+    ["昨日涨停 " + prev.date.slice(5), prevPool.length, ""],
+    ["今日晋级 / 晋级率", promoted.length + " / " + (isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—"), "pos"],
+    ["今日平均涨幅", isFinite(avg) ? (avg > 0 ? "+" : "") + avg.toFixed(2) + "%" : "—", avg > 0 ? "pos" : (avg < 0 ? "neg" : "")],
+    ["红盘率", isFinite(redRate) ? redRate.toFixed(1) + "%（" + red + "/" + withChg.length + "）" : "—", ""],
+    ["最高涨幅", best ? best.x.n + " " + (best.chgToday > 0 ? "+" : "") + best.chgToday.toFixed(2) + "%" : "—", "pos"],
+    ["炸板未回封", zb === null ? "—" : zbCnt, ""]
+  ];
+  let html = `<div class="lh-stats">${cards.map((c,i)=>
+    `<div class="lh-stat" style="border-top-color:${PALETTE[i%PALETTE.length][2]}"><div class="k">${esc(c[0])}</div><div class="v ${c[2]}">${esc(c[1])}</div></div>`).join("")}</div>`;
+  const shown = rowsAll.filter(r => lbMatch(r.x))
+    .sort((a,b) => (isFinite(b.chgToday)?b.chgToday:-999) - (isFinite(a.chgToday)?a.chgToday:-999));
+  const rows = shown.map(({x,t,z,q,chgToday,highPct,lowPct,status,cls}) => {
+    const seal = t || z;
+    return `<tr class="row" data-code="${esc(x.c)}" data-name="${esc(x.n)}">
+    <td><div class="yd-name">${esc(x.n)}</div><div class="yd-sub">${esc(x.c)} · ${esc(x.hybk || "—")}</div></td>
+    <td><span class="lianban${(x.lbc||1)<=1?" first":""}">${lbLabel(x.lbc||1)}</span></td>
+    <td class="num money">${lbTime(x.fbt)}</td>
+    <td class="num money">${x.fund ? yi(+x.fund) : "—"}</td>
+    <td class="num">${chg(chgToday)}</td>
+    <td class="num">${chg(highPct)}</td>
+    <td class="num">${chg(lowPct)}</td>
+    <td><span class="zz-status${cls}">${esc(status)}</span></td>
+    <td class="num money">${seal ? lbTime(seal.fbt) : "—"}</td>
+    <td class="num money">${seal ? (seal.zbc || 0) : "—"}</td>
+    <td class="num money">${isFinite(+q.f8) ? (+q.f8).toFixed(2) + "%" : "—"}</td>
+    <td class="num money">${isFinite(+q.f6) && +q.f6 ? yi(+q.f6) : "—"}</td></tr>`;
+  }).join("");
+  html += ydSection(3, `昨日涨停今日表现（${prev.date.slice(5)} → ${today.date.slice(5)}，按今日涨幅排序）`, shown.length,
+    '<th>股票名称</th><th>昨日连板</th><th class="num">昨日首次封板</th><th class="num">昨日封单</th><th class="num">今日涨幅</th><th class="num">今日最高</th><th class="num">今日最低</th><th>今日状态</th><th class="num">今日首次封板</th><th class="num">炸板次数</th><th class="num">换手率</th><th class="num">成交额</th>', rows);
+  html += `<div class="comp-note">口径：昨日涨停池全表（含接口异常值票，如涨幅显示异常的停牌/ST 票，今日涨幅以实时行情为准）；晋级 = 今日仍在涨停池，炸板未回封 = 今日在炸板池，其余为断板/未连板。今日最高/最低为相对昨收的涨跌幅，由批量行情最高价、最低价、昨收换算；换手率、成交额为今日行情快照，盘中会变。题材概念、龙虎榜席位接口没有，未做。双击股票名称联动（桌面版支持），网页版不跳转。</div>`;
+  $("zzBody").innerHTML = html;
+  document.querySelectorAll("#zuoriPage tr.row").forEach(tr =>
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+  enhanceSort($("zuoriPage"));
+}
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
   $("tabLonghu").className = tab === "longhu" ? "on" : "";
   $("tabYidong").className = tab === "yidong" ? "on" : "";
   $("tabLianban").className = tab === "lianban" ? "on" : "";
+  $("tabZuori").className = tab === "zuori" ? "on" : "";
   $("hotPage").className = tab === "hot" ? "" : "hidden";
   $("longhuPage").className = tab === "longhu" ? "" : "hidden";
   $("yidongPage").className = tab === "yidong" ? "" : "hidden";
   $("lianbanPage").className = tab === "lianban" ? "" : "hidden";
+  $("zuoriPage").className = tab === "zuori" ? "" : "hidden";
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
   if (tab === "yidong") loadYidong(false);
-  if (tab === "lianban") loadLianban(false);
+  if (tab === "lianban" || tab === "zuori") loadLianban(false);
 }
 $("tabHot").onclick = () => showTab("hot");
 $("tabLonghu").onclick = () => showTab("longhu");
 $("tabYidong").onclick = () => showTab("yidong");
 $("tabLianban").onclick = () => showTab("lianban");
+$("tabZuori").onclick = () => showTab("zuori");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
 $("lhLatest").onclick = () => loadLonghu("");
 
@@ -1331,14 +1410,14 @@ $("refreshBtn").onclick = () => {
     loadLonghu($("lhDate").value || "", true);
   } else if (currentTab === "yidong") {
     loadYidong(true).then(() => toast("已刷新"));
-  } else if (currentTab === "lianban") {
+  } else if (currentTab === "lianban" || currentTab === "zuori") {
     loadLianban(true).then(() => toast("已刷新"));
   } else {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
@@ -1428,20 +1507,21 @@ wrapKeepScroll("render", "hotPage");
 wrapKeepScroll("renderLonghu", "longhuPage");
 wrapKeepScroll("renderYidong", "yidongPage");
 wrapKeepScroll("renderLianban", "lianbanPage");
+wrapKeepScroll("renderZuori", "zuoriPage");
 // 用户正在滑动时本轮自动刷新跳过，不打断手势
 let lastInteract = 0;
 document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {capture:true, passive:true});
 document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
 function autoTick(){
   if (Date.now() - lastInteract < 4000) return;
-  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true);
+  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban" || currentTab === "zuori") loadLianban(true);
 }
 
 refresh(false);
 let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); timer = setInterval(autoTick, 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban" || currentTab === "zuori") loadLianban(true); timer = setInterval(autoTick, 30000); }
 });
 </script>
 </body>
