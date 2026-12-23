@@ -764,8 +764,9 @@ async function handleLonghu(request, url, ctx) {
     cachePath: "/api/hot-money-radar" + (date ? "?date=" + date : ""),
     check: (data) =>
       Array.isArray(data.stocks) ? null : "数据源返回的龙虎榜数据不完整",
-    // 这一天没数据（非交易日/未披露）时不缓存，免得把空结果钉死
-    skipCache: (data) => !data.stocks.length,
+    // 这一天没数据（非交易日/未披露）时不缓存，免得把空结果钉死；
+    // 当日游资 attributions 晚到为空时也不缓存，免得游资页签被钉死1小时
+    skipCache: (data) => !data.stocks.length || !(data.attributions || []).length,
   });
 }
 

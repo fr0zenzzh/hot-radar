@@ -1171,9 +1171,24 @@ function renderLhSeats(){
   document.querySelectorAll("#lhBody .seatrow tr.row").forEach(tr =>
     tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
 }
+function lhAttributions(){
+  // 上游当日 attributions（Tushare游资每日明细）有时晚到/为空，但 relations 里
+  // 已有 identityType=游资标签 + groupName 标注，此时从 relations 派生，不编造。
+  // 单日与三日重叠：同股同席位同标签优先取单日，避免重复相加。
+  if (LH.attributions && LH.attributions.length) return LH.attributions;
+  const seen = new Set(), out = [];
+  LH.relations.filter(r=>r.identityType==="游资标签" && r.groupName)
+    .slice().sort((a,b)=>(a.period==="1d"?0:1)-(b.period==="1d"?0:1))
+    .forEach(r=>{
+      const k = r.code + "|" + r.seat + "|" + r.groupName;
+      if (seen.has(k)) return; seen.add(k);
+      out.push({ hotMoneyName:r.groupName, code:r.code, name:r.name, seat:r.seat, buy:r.buy||0, sell:r.sell||0, net:r.net||0 });
+    });
+  return out;
+}
 function renderLhHotMoney(){
   const m = new Map();
-  LH.attributions.forEach(a=>{
+  lhAttributions().forEach(a=>{
     if (!a.hotMoneyName || a.hotMoneyName==="机构专用" || a.hotMoneyName==="深股通专用" || a.hotMoneyName==="沪股通专用") return;
     let x = m.get(a.hotMoneyName);
     if (!x) { x = { name:a.hotMoneyName, buy:0, sell:0, net:0, stocks:new Map() }; m.set(a.hotMoneyName, x); }
@@ -1191,7 +1206,7 @@ function renderLhHotMoney(){
       <td class="reason">${[...x.stocks.values()].sort((a,b)=>(b.net||0)-(a.net||0)).slice(0,6).map(a=>`${esc(a.name)} ${syi(a.net)}`).join("、")}${x.stocks.size>6?" 等":""}</td></tr>`).join("")}
     </tbody></table></div>` : '<div class="empty">本期没有游资标签数据</div>';
   $("lhBody").innerHTML = body +
-    `<div class="lh-note">只看游资标签（机构专用、深股通、沪股通已拆到「机构」页签）。标签来自数据源的游资名录关联，未注明单日还是三日口径，不与个股榜单金额相加，也不认证实际交易人。</div>`;
+    `<div class="lh-note">只看游资标签（机构专用、深股通、沪股通已拆到「机构」页签）。标签来自数据源的游资名录关联，未注明单日还是三日口径，不与个股榜单金额相加，也不认证实际交易人。当日游资明细未到时，按席位标签汇总（同股同席位优先单日）。</div>`;
 }
 // 按资金类型把席位明细汇总到股票：机构 / 陆股通分开算
 function aggregateActorStocks(types){
@@ -1247,7 +1262,7 @@ function renderLhTotal(){
       <td class="num money ${netCls(net)}">${syi(net)}</td></tr>`;
   }).join("");
   const hm = new Map();
-  LH.attributions.forEach(a=>{
+  lhAttributions().forEach(a=>{
     if (!a.hotMoneyName || a.hotMoneyName==="机构专用" || a.hotMoneyName==="深股通专用" || a.hotMoneyName==="沪股通专用") return;
     let x = hm.get(a.hotMoneyName);
     if (!x) { x = { name:a.hotMoneyName, net:0, stocks:new Set() }; hm.set(a.hotMoneyName, x); }
