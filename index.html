@@ -508,16 +508,25 @@
   .td-fund { color:#b45309; font-weight:700; }
   .td-card .fx-col-head .m { margin-left:auto; text-align:right; white-space:normal; }
   @media (max-width:760px){ .td-card .fx-scroll{max-height:none} .td-table{min-width:520px} }
-  /* iPad 页签变多后允许换行均分，不挤压 */
-  @media (min-width:641px) and (max-width:1100px){
-    .tabs { flex-wrap:wrap; }
-    .tabs button { flex:1 1 16%; padding:0 8px; white-space:nowrap; }
+  /* 10 个页签三端布局：电脑标题/搜索一排 + 页签整排10等分；iPad 5×2等分；手机 4+3+3 */
+  @media (min-width:1101px){
+    header.card { display:grid; grid-template-columns:auto 1fr auto; align-items:center; row-gap:14px; }
+    header.card > div:first-child { grid-row:1; grid-column:1; }
+    .spacer { display:none; }
+    .searchbox { grid-row:1; grid-column:3; justify-self:end; flex-wrap:nowrap; }
+    .tabs { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:repeat(10,1fr); width:100%; }
+    .tabs button { min-width:0; height:38px; padding:0 6px; font-size:14px; white-space:nowrap; }
   }
-  /* 手机端顶部页签：10 个页签三排均分，前两排每排4个、末排2个占满（电脑/iPad 不受影响） */
+  @media (min-width:641px) and (max-width:1100px){
+    .tabs { order:3; width:100%; margin-left:0; display:grid; grid-template-columns:repeat(5,1fr); }
+    .tabs button { min-width:0; height:38px; padding:0 4px; font-size:14px; white-space:nowrap; }
+    .searchbox { order:2; width:auto; margin-left:auto; }
+    .searchbox input[type=text] { flex:none; width:180px; }
+  }
   @media (max-width:640px){
     .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(12,1fr); gap:4px; }
     .tabs button { grid-column:span 3; min-width:0; height:40px; padding:0 1px; font-size:clamp(11px,3.4vw,14px); white-space:nowrap; }
-    .tabs button:nth-child(9), .tabs button:nth-child(10) { grid-column:span 6; }
+    .tabs button:nth-child(n+5) { grid-column:span 4; }
   }
 </style>
 </head>
