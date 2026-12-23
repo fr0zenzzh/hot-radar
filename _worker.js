@@ -155,7 +155,10 @@ async function handleMarket(request, ctx) {
   };
   let indices = null, breadth = null, volume = null;
   await Promise.all([(async () => { try {
-    const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14,f104,f105,f106&secids=1.000001,0.399001,0.399006,1.000688");
+    let j = null;
+    for (const host of ["push2.eastmoney.com", "82.push2.eastmoney.com", "push2delay.eastmoney.com"]) {
+      try { j = await getJson("https://" + host + "/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14,f104,f105,f106&secids=1.000001,0.399001,0.399006,1.000688"); if (j && j.data) break; } catch (e) { j = null; }
+    }
     const diff = j && j.data && j.data.diff;
     if (Array.isArray(diff) && diff.length) indices = diff;
   } catch (e) { /* 指数拿不到，页面标注 */ } })(), (async () => {
