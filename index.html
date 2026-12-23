@@ -462,6 +462,7 @@
 <div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停与大盘情绪每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
+<script src="/echarts.min.js"></script>
 <script>
 const PALETTE = [
   ["#fef3c7","#92400e","#d97706"], ["#ffe4e6","#9f1239","#e11d48"],
@@ -1540,154 +1541,125 @@ function renderZuori(){
 }
 
 
-// ---- 大盘情绪（按 X看盘截图结构：大盘分时量能监控 + 市场情绪监控 + 涨跌幅分布）----
-// 数据：东财指数分时成交额（上证+深成，今日/昨日累计）、全市场涨跌家数与分布、涨停/炸板/跌停池、昨日涨停今日表现
-let QX = null, qxLoading = false;
+// ---- 大盘情绪（按截图结构：大盘分时量能监控 + 市场情绪监控 CLS·60S + 涨跌幅分布）----
+// 数据：同花顺市场成交额分时（今量/昨量/预测全天/分时三线）+ 财联社市场情绪（16 指标 + 分布 10 行）
+let QX = null, qxLoading = false, qxChartInst = null;
 async function loadQingxu(force){
   if (qxLoading) return;
   qxLoading = true;
   if (!QX) $("qxBody").innerHTML = '<div class="card"><div class="loading">正在拉大盘数据…</div></div>';
   try {
-    await loadLianban(force);
-    let market = null, dt = null;
-    try { market = await fetchJSON("/api/market"); } catch(e) { market = null; }
-    if (LB && LB.today && LB.today.date) {
-      try {
-        const j = await fetchJSON("/api/dtpool?date=" + LB.today.date);
-        dt = ((j.data && j.data.pool) || []).filter(x => x.zdp < 50);
-      } catch(e) { dt = null; }
-    }
-    QX = { market, dt };
+    QX = await fetchJSON("/api/market");
     renderQingxu();
   } catch(e) {
     if (!QX) $("qxBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
   } finally { qxLoading = false; }
 }
 const qxYi = v => isFinite(v) ? (Math.abs(v) >= 1e12 ? (v/1e12).toFixed(2) + "万亿" : (v/1e8).toFixed(0) + "亿") : "—";
-const qxYi2 = v => isFinite(v) ? (v/1e8).toFixed(2) + "亿" : "—";
-function qxChart(vol){
-  if (!vol || !vol.today || !vol.today.pts.length) return '<div class="empty">分时量能接口没返回数据，曲线暂时做不了。</div>';
-  const today = vol.today, prev = vol.prev;
-  const prevByTime = {};
-  if (prev) prev.pts.forEach(p => prevByTime[p.t] = p.cum);
-  const times = today.pts.map(p => p.t);
-  const change = today.pts.map(p => prevByTime[p.t] ? (p.cum / prevByTime[p.t] - 1) * 100 : NaN);
-  const W = 920, H = 500, L = 64, R = 76, T = 34, B = 44;
-  const iw = W - L - R, ih = H - T - B;
-  const maxAmt = Math.max(today.total, prev ? prev.total : 0) * 1.05;
-  const chVals = change.filter(isFinite);
-  let chMin = chVals.length ? Math.min(...chVals, 0) : -15, chMax = chVals.length ? Math.max(...chVals, 0) : 0;
-  if (chMax - chMin < 3) { chMax += 1.5; chMin -= 1.5; }
-  const x = i => L + (times.length <= 1 ? 0 : i / (times.length - 1) * iw);
-  const yAmt = v => T + ih - v / maxAmt * ih;
-  const yCh = v => T + (chMax - v) / (chMax - chMin) * ih;
-  const line = (pts, yFn, valFn) => pts.map((p,i) => {
-    const v = valFn(p, i);
-    return isFinite(v) ? (i === 0 || !isFinite(valFn(pts[i-1], i-1)) ? "M" : "L") + x(i).toFixed(1) + "," + yFn(v).toFixed(1) : "";
-  }).join(" ");
-  let grid = "";
-  for (let i = 0; i <= 5; i++) {
-    const amt = maxAmt / 1.05 * i / 5, y = yAmt(amt);
-    const ch = chMin + (chMax - chMin) * i / 5;
-    grid += `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="rgba(60,60,67,.10)" stroke-dasharray="3 4"/>
-      <text x="${L-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#6e6e73">${ch.toFixed(2)}%</text>
-      <text x="${W-R+8}" y="${y+4}" font-size="11" fill="#6e6e73">${Math.round(amt/1e8)}亿</text>`;
-  }
-  let xlabels = "";
-  times.forEach((t,i) => {
-    if (t.endsWith(":30") || t.endsWith(":00")) {
-      xlabels += `<text x="${x(i)}" y="${H-18}" text-anchor="middle" font-size="11" fill="#6e6e73">${t}</text>`;
-    }
-  });
-  const prevLine = prev ? `<path d="${line(today.pts, yAmt, p => prevByTime[p.t])}" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 5"/>` : "";
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="大盘分时量能曲线">
-    <text x="${L}" y="18" font-size="12" fill="#0d9488" font-weight="700">量能变化 (%)</text>
-    <text x="${W-R}" y="18" text-anchor="end" font-size="12" fill="#2563eb" font-weight="700">实际量能 (元)</text>
-    ${grid}${xlabels}
-    ${prevLine}
-    <path d="${line(today.pts, yAmt, p => p.cum)}" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6 5"/>
-    <path d="${line(today.pts, yCh, (p,i) => change[i])}" fill="none" stroke="#0d9488" stroke-width="2.5"/>
-  </svg>
-  <div class="qx-legend">
-    <span><i style="border-color:#0d9488"></i>今日较昨日量能变化</span>
-    <span><i class="dash" style="border-color:#e11d48"></i>今日实际量能</span>
-    <span><i class="dash" style="border-color:#2563eb"></i>昨日实际量能</span>
-  </div>`;
-}
+const qxYi2 = v => isFinite(v) ? (Math.abs(v) >= 1e12 ? (v/1e12).toFixed(2) + "万亿" : (v/1e8).toFixed(2) + "亿") : "—";
 function renderQingxu(){
-  if (!LB || !QX) return;
-  const {today, prev, zb, quotes} = LB;
-  const {market, dt} = QX;
-  const pool = today.pool.filter(x => x.zdp > -50), prevPool = prev.pool.filter(x => x.zdp > -50);
-  const todayByCode = {}; pool.forEach(x => todayByCode[x.c] = x);
-  const zt = pool.length, dtCnt = dt ? dt.length : NaN;
-  const zbCnt = zb ? zb.length : NaN;
-  const sealRate = zb && (zt + zb.length) ? zt / (zt + zb.length) * 100 : NaN;
-  const prevChg = prevPool.map(x => todayByCode[x.c] ? +todayByCode[x.c].zdp
-    : (quotes[x.c] && isFinite(+quotes[x.c].f3) ? +quotes[x.c].f3 : NaN)).filter(isFinite);
-  const prevAvg = prevChg.length ? prevChg.reduce((a,b)=>a+b,0) / prevChg.length : NaN;
-  const breadth = market && market.breadth;
-  const vol = market && market.volume;
-  const vToday = vol && vol.today, vPrev = vol && vol.prev;
-  const lastTime = vToday && vToday.pts.length ? vToday.pts[vToday.pts.length-1].t : "";
-  const prevSame = vPrev && lastTime ? (vPrev.pts.filter(p => p.t <= lastTime).slice(-1)[0] || {}).cum : NaN;
-  const forecast = vToday && vPrev && isFinite(prevSame) && prevSame > 0
-    ? vToday.total / (prevSame / vPrev.total) : NaN;
-  const vsPrevPct = isFinite(forecast) && vPrev ? (forecast / vPrev.total - 1) * 100 : NaN;
-  const vsPrevAmt = isFinite(forecast) && vPrev ? forecast - vPrev.total : NaN;
-  const vsSameAmt = vToday && isFinite(prevSame) ? vToday.total - prevSame : NaN;
-  const cls = v => !isFinite(v) ? "" : v > 0 ? "up" : v < 0 ? "down" : "";
-  const signedYi = v => isFinite(v) ? (v > 0 ? "+" : v < 0 ? "-" : "") + qxYi(Math.abs(v)) : "—";
+  if (!QX) return;
+  const ths = QX.ths, cls = QX.cls;
+  const head = ths ? ths.header : {};
+  const todayAmt = +head.turnover, prevAmt = +head.turnover_pre, predict = +head.predict_turnover;
+  const vsPct = isFinite(predict) && prevAmt ? (predict / prevAmt - 1) * 100 : NaN;
+  const vsAmt = isFinite(predict) && prevAmt ? predict - prevAmt : NaN;
+  const clsSign = v => { const n = parseFloat(String(v || "").replace(/[+,]/g, "")); return !isFinite(n) || n === 0 ? "" : n > 0 ? "up" : "down"; };
+  const signCls = v => !isFinite(v) || v === 0 ? "" : v > 0 ? "up" : "down";
 
   let html = `<div class="qx-topbar"><span class="t">大盘分时量能监控</span>
     <div class="qx-topstats">
-      <span>今量<b class="${cls(vsSameAmt)}">${vToday ? qxYi2(vToday.total) : "—"}</b></span>
-      <span>昨量<b>${vPrev ? qxYi(vPrev.total) : "—"}</b></span>
-      <span>预测全天<b>${qxYi(forecast)}</b></span>
-      <span>较昨日<b class="${cls(vsPrevPct)}">${isFinite(vsPrevPct) ? (vsPrevPct>0?"+":"") + vsPrevPct.toFixed(2) + "%" : "—"} / ${signedYi(vsPrevAmt)}</b></span>
+      <span>今量<b>${qxYi2(todayAmt)}</b></span>
+      <span>昨量<b>${qxYi(prevAmt)}</b></span>
+      <span>预测全天<b>${qxYi(predict)}</b></span>
+      <span>较昨日<b class="${signCls(vsPct)}">${isFinite(vsPct) ? (vsPct > 0 ? "+" : "") + vsPct.toFixed(2) + "%" : "—"} / ${isFinite(vsAmt) ? (vsAmt > 0 ? "+" : "-") + qxYi(Math.abs(vsAmt)) : "—"}</b></span>
     </div></div>`;
 
-  const cell = (k, v, c) => `<div class="qx-cell"><span>${k}</span><b class="${c||""}">${v}</b></div>`;
-  const dist = breadth && breadth.dist;
-  const distRows = dist ? [
-    ["涨10%", dist.up10, "up"], ["涨8%", dist.up8, "up"], ["涨6%", dist.up6, "up"], ["涨4%", dist.up4, "up"], ["涨2%", dist.up2, "up"],
-    ["跌2%", dist.down2, "down"], ["跌4%", dist.down4, "down"], ["跌6%", dist.down6, "down"], ["跌8%", dist.down8, "down"], ["跌10%", dist.down10, "down"]
+  const d = cls && cls.up_down_dis ? cls.up_down_dis : {};
+  const cell = (k, v, c) => `<div class="qx-cell"><span>${k}</span><b class="${c || ""}">${v === undefined || v === null || v === "" ? "—" : esc(v)}</b></div>`;
+  const distRows = cls ? [
+    ["涨10%", d.up_10, "up"], ["涨8%", d.up_8, "up"], ["涨6%", d.up_6, "up"], ["涨4%", d.up_4, "up"], ["涨2%", d.up_2, "up"],
+    ["跌2%", d.down_2, "down"], ["跌4%", d.down_4, "down"], ["跌6%", d.down_6, "down"], ["跌8%", d.down_8, "down"], ["跌10%", d.down_10, "down"]
   ] : [];
-  const distMax = distRows.length ? Math.max(...distRows.map(r => r[1]), 1) : 1;
+  const distMax = distRows.length ? Math.max(...distRows.map(r => +r[1] || 0), 1) : 1;
 
   html += `<div class="qx-layout">
-    <div class="qx-chart-card">${qxChart(vol)}</div>
+    <div class="qx-chart-card">${ths ? '<div id="qxChart" style="width:100%;height:520px"></div>' : '<div class="empty">同花顺分时量能接口没返回，曲线暂时做不了。</div>'}</div>
     <div class="qx-side">
-      <div class="qx-panel"><div class="ph">市场情绪监控<span class="src">60S</span></div>
+      <div class="qx-panel"><div class="ph">市场情绪监控<span class="src">CLS · 60S</span></div>
         <div class="qx-grid">
-          ${cell("成交额", vToday ? qxYi(vToday.total) : "—")}
-          ${cell("较上日", signedYi(vsSameAmt), cls(vsSameAmt))}
-          ${cell("预测", qxYi(forecast))}
-          ${cell("预作比", "—")}
-          ${cell("上涨家数", breadth ? breadth.up : "—", "up")}
-          ${cell("下跌家数", breadth ? breadth.down : "—", "down")}
-          ${cell("涨停", zt, "up")}
-          ${cell("跌停", dt ? dtCnt : "—", "down")}
-          ${cell("平盘家数", breadth ? breadth.flat : "—")}
-          ${cell("停牌家数", breadth && breadth.suspended !== null && breadth.suspended !== undefined ? breadth.suspended : "—")}
-          ${cell("封板率", isFinite(sealRate) ? sealRate.toFixed(2) + "%" : "—")}
-          ${cell("炸板家数", zb ? zbCnt : "—")}
-          ${cell("市场表现", isFinite(prevAvg) ? (prevAvg>0?"+":"") + prevAvg.toFixed(2) + "%" : "—", cls(prevAvg))}
-          ${cell("昨涨停表现", "—")}
-          ${cell("获利盘比例", "—")}
-          ${cell("市场热度", "—")}
+          ${cell("成交额", cls && cls.shsz_balance)}
+          ${cell("较上日", cls && cls.shsz_balance_change_px, cls && clsSign(cls.shsz_balance_change_px))}
+          ${cell("预测", cls && cls.preview_balance)}
+          ${cell("预作比", cls && cls.preview_balance_change_px, cls && clsSign(cls.preview_balance_change_px))}
+          ${cell("上涨家数", d.rise_num, "up")}
+          ${cell("下跌家数", d.fall_num, "down")}
+          ${cell("涨停", d.up_num, "up")}
+          ${cell("跌停", d.down_num, "down")}
+          ${cell("平盘家数", d.flat_num)}
+          ${cell("停牌家数", d.suspend_num)}
+          ${cell("封板率", cls && cls.up_ratio)}
+          ${cell("炸板家数", cls && cls.up_open_num, "down")}
+          ${cell("市场表现", cls && cls.performance, cls && clsSign(cls.performance))}
+          ${cell("昨涨停表现", cls && cls.up_open_ratio)}
+          ${cell("获利盘比例", cls && cls.profit_ratio)}
+          ${cell("市场热度", cls && cls.market_degree)}
         </div></div>
       <div class="qx-panel"><div class="ph">涨跌幅分布</div>
-        ${dist ? `<div class="qx-dist">${distRows.map(r =>
-          `<div class="row"><span>${r[0]}</span><div class="track"><div class="bar ${r[2]}" style="width:${Math.max(1, r[1]/distMax*100)}%"></div></div><span class="n">${r[1]}</span></div>`).join("")}</div>`
-        : '<div class="empty">涨跌幅分布接口没返回数据。</div>'}
+        ${cls ? `<div class="qx-dist">${distRows.map(r =>
+          `<div class="row"><span>${r[0]}</span><div class="track"><div class="bar ${r[2]}" style="width:${Math.max(0.5, (+r[1] || 0) / distMax * 100)}%"></div></div><span class="n">${r[1] === undefined ? "—" : r[1]}</span></div>`).join("")}</div>`
+        : '<div class="empty">财联社情绪接口没返回数据。</div>'}
       </div>
     </div></div>`;
-  html += `<div class="comp-note">口径：量能为上证+深成指数分时成交额逐分钟累计（${vToday ? esc(vToday.date) : "—"} 对 ${vPrev ? esc(vPrev.date) : "—"}），预测全天 = 今量 ÷ 昨日同时刻量能占昨量比例，为估算；较昨日为预测全天对昨量，成交额较上日为今量对昨日同时刻。涨跌家数、停牌、涨跌幅分布为${breadth && breadth.bj ? "沪深+北交所" : "沪深"}A股，分桶为涨10%≥10%、涨8%为8~10%……涨2%为2~4%、跌2%为-4~-2%……跌10%≤-10%。封板率 = 涨停 ÷（涨停+炸板）；市场表现为昨日涨停股今日平均涨幅。预作比、昨涨停表现、获利盘比例、市场热度口径不明、接口没有，标 —，不拿别的指标凑。</div>`;
+  html += `<div class="comp-note">口径：分时量能与今量/昨量/预测全天来自同花顺市场成交额分时${ths && ths.mtime ? "（" + esc(ths.mtime) + "）" : ""}，较昨日为预测全天对昨量；右侧 16 指标与涨跌幅分布来自财联社市场情绪。两源口径略有差异，成交额可能差几亿。60 秒刷新。</div>`;
   $("qxBody").innerHTML = html;
+  if (ths) drawQxChart(ths);
 }
-
-
+function drawQxChart(ths){
+  const el = $("qxChart");
+  if (!el || typeof echarts === "undefined") return;
+  const labels = ths.labels && ths.labels.length === ths.points.length
+    ? ths.labels : ths.points.map(p => new Date(p[0]).toLocaleTimeString("zh-CN", {timeZone:"Asia/Shanghai", hour:"2-digit", minute:"2-digit", hour12:false}));
+  const change = ths.points.map(p => (p[1] === null || !p[2]) ? null : (p[1] / p[2] - 1) * 100);
+  const today = ths.points.map(p => p[1]);
+  const prev = ths.points.map(p => p[2]);
+  if (qxChartInst) qxChartInst.dispose();
+  qxChartInst = echarts.init(el);
+  qxChartInst.setOption({
+    animation: false,
+    grid: {left: 62, right: 78, top: 42, bottom: 58},
+    legend: {bottom: 4, textStyle: {color: "#3a3a3c", fontSize: 12},
+      data: ["今日较昨日量能变化", "今日实际量能", "昨日实际量能"]},
+    tooltip: {trigger: "axis", formatter: ps => {
+      const i = ps[0].dataIndex;
+      const f = v => v === null || v === undefined ? "—" : qxYi2(v);
+      return labels[i] + "<br>量能变化 " + (change[i] === null ? "—" : change[i].toFixed(2) + "%")
+        + "<br>今日实际量能 " + f(today[i]) + "<br>昨日实际量能 " + f(prev[i]);
+    }},
+    xAxis: {type: "category", data: labels, boundaryGap: false,
+      axisLabel: {color: "#6e6e73", interval: 29, hideOverlap: true},
+      axisLine: {lineStyle: {color: "rgba(60,60,67,.25)"}}},
+    yAxis: [
+      {type: "value", name: "量能变化 (%)", nameTextStyle: {color: "#0d9488"},
+       axisLabel: {color: "#6e6e73", formatter: "{value}%"},
+       splitLine: {lineStyle: {color: "rgba(60,60,67,.10)", type: "dashed"}}},
+      {type: "value", name: "实际量能 (元)", nameTextStyle: {color: "#2563eb"},
+       axisLabel: {color: "#6e6e73", formatter: v => Math.round(v / 1e8) + "亿"},
+       splitLine: {show: false}}
+    ],
+    series: [
+      {name: "今日较昨日量能变化", type: "line", yAxisIndex: 0, data: change, smooth: true,
+       showSymbol: false, lineStyle: {width: 2.5, color: "#0d9488"}, itemStyle: {color: "#0d9488"},
+       markLine: {silent: true, symbol: "none", label: {show: false},
+         lineStyle: {color: "rgba(60,60,67,.35)", type: "dashed"}, data: [{yAxis: 0}]}},
+      {name: "今日实际量能", type: "line", yAxisIndex: 1, data: today, smooth: true,
+       showSymbol: false, lineStyle: {width: 2, type: "dashed", color: "#e11d48"}, itemStyle: {color: "#e11d48"}},
+      {name: "昨日实际量能", type: "line", yAxisIndex: 1, data: prev, smooth: true,
+       showSymbol: false, lineStyle: {width: 2, type: "dashed", color: "#2563eb"}, itemStyle: {color: "#2563eb"}}
+    ]
+  });
+  window.addEventListener("resize", () => { if (qxChartInst) qxChartInst.resize(); });
+}
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
