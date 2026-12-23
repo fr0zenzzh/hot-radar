@@ -148,6 +148,12 @@ export default {
       if (date && !/^\d{8}$/.test(date)) return json({ error: "date 要 20261223 这样" }, 400);
       return handleFengxiang(request, ctx, date);
     }
+    if (url.pathname === "/api/tidui") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const date = url.searchParams.get("date") || "";
+      if (date && !/^\d{8}$/.test(date)) return json({ error: "date 要 20261223 这样" }, 400);
+      return handleTidui(request, ctx, date);
+    }
     if (url.pathname === "/api/kuaixun") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       return handleKuaixun(request, ctx);
@@ -246,6 +252,115 @@ async function handleFengxiang(request, ctx, date) {
       "X-Content-Type-Options": "nosniff" },
   });
   if (total) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
+
+// 连板梯队：按拆解口径，同花顺涨停池/连板高度/冲板/开板池直连（免登录），
+// 大面回撤榜走拆解里的聚合口（只此一路，服务端转发无 Origin，无写死凭据）。
+// 梯队归属用 continuous_limit_up.height，不用 high_days；开板回封从涨停池 open_num>=1 派生。
+// 当日边缘缓存10秒（前端冲板3秒刷新只读缓存），历史10分钟。
+async function handleTidui(request, ctx, date) {
+  const today = shanghaiToday().replace(/-/g, "");
+  if (date && date > today) return json({ error: "不能看未来日期" }, 400);
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/tidui?date=" + (date || "latest") + "&d=" + today, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
+    Referer: "https://data.10jqka.com.cn/" };
+  const getJson = async (u, h) => {
+    const r = await fetch(u, { headers: h || headers, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  };
+  const start = new Date(Date.now() - 45 * 86400000);
+  const startStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(start).replace(/-/g, "");
+  const dj = await getJson("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/").catch(() => null);
+  const days = dj && Array.isArray(dj.data) ? dj.data.filter(d => /^\d{8}$/.test(d) && d <= today) : [];
+  let cur = date;
+  if (!cur) {
+    if (!days.length) return json({ error: "交易日历暂时没返回" }, 502);
+    cur = days[days.length - 1];
+    if (cur === today && days.length > 1 && shanghaiHHMM() < "0915") cur = days[days.length - 2];
+  } else if (days.length && !days.includes(cur)) {
+    return json({ error: cur + " 不是交易日（或超出近45天可查范围）" }, 400);
+  }
+  const isLatestDay = days.length ? cur === days[days.length - 1] : cur === today;
+  const dParam = isLatestDay && cur === today ? "" : cur;
+  const B = "https://data.10jqka.com.cn/dataapi/limit_up/";
+  const POOL_F = "199112,10,9001,330323,330324,330325,9002,330329,133971,133970,1968584,3475914,9003,9004";
+  const OPEN_F = "199112,9002,48,1968584,19,3475914,9003,10,9004";
+  const CBB_F = "199112,10,48,1968584,19,3475914,9003,9004";
+  const ddUrl = "http://wzslinker.top/companys/api-proxy.php?type=ext&endpoint=ths_drawdown_stocks" +
+    "&cate=limit_up&sort_field=max_drawdown&sort_dir=asc&page=1&size=200&date=" + cur;
+  const [poolJ, contJ, cbbJ, openJ, ddJ] = await Promise.all([
+    getJson(B + "limit_up_pool?page=1&limit=300&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(e => ({ __err: e })),
+    getJson(B + "continuous_limit_up?filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
+    getJson(B + "limit_up?page=1&limit=200&field=" + CBB_F + "&filter=HS,GEM2STAR&order_field=199112&order_type=0&date=" + dParam).catch(() => null),
+    getJson(B + "open_limit_pool?page=1&limit=50&field=" + OPEN_F + "&filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
+    getJson(ddUrl, { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "http://wzslinker.top/" }).catch(() => null),
+  ]);
+  if (poolJ && poolJ.__err) return json({ error: "连板梯队数据源连接失败：" + (poolJ.__err.message || poolJ.__err) }, 502);
+  const pool = poolJ && poolJ.data && Array.isArray(poolJ.data.info) ? poolJ.data.info : null;
+  if (!pool) return json({ error: "连板梯队数据源没返回数据" + (poolJ && poolJ.status_msg ? "：" + poolJ.status_msg : "") }, 502);
+  const heightOf = {};
+  let maxH = 0;
+  if (contJ && Array.isArray(contJ.data)) for (const g of contJ.data) {
+    const h = Number(g.height) || 0;
+    if (h > maxH) maxH = h;
+    for (const s of (g.code_list || [])) if (s && s.code) heightOf[s.code] = h;
+  }
+  const row = (s) => ({
+    code: String(s.code || ""), name: String(s.name || ""),
+    price: numOrNull(s.latest), change: numOrNull(s.change_rate),
+    orderAmount: numOrNull(s.order_amount),
+    firstTime: numOrNull(s.first_limit_up_time), lastTime: numOrNull(s.last_limit_up_time),
+    reason: String(s.reason_type || ""), openNum: numOrNull(s.open_num),
+    highDays: String(s.high_days || ""), boardType: String(s.limit_up_type || ""),
+    height: heightOf[s.code] || 1,
+  });
+  const rows = pool.map(row).filter(s => /^\d{6}$/.test(s.code));
+  if (!maxH) maxH = rows.reduce((a, s) => Math.max(a, s.height), 0);
+  const byFirst = (a, b) => (a.firstTime ?? 1e18) - (b.firstTime ?? 1e18);
+  const tiers = [
+    { key: "g5", name: "更高", sub: "最高 " + maxH + " 板", stocks: rows.filter(s => s.height >= 5).sort(byFirst) },
+    { key: "g4", name: "四板", sub: "4 连板", stocks: rows.filter(s => s.height === 4).sort(byFirst) },
+    { key: "g3", name: "三板", sub: "3 连板", stocks: rows.filter(s => s.height === 3).sort(byFirst) },
+    { key: "g2", name: "二板", sub: "2 连板", stocks: rows.filter(s => s.height === 2).sort(byFirst) },
+    { key: "g1", name: "首板", sub: "首封时间从早到晚", stocks: rows.filter(s => s.height <= 1).sort(byFirst) },
+  ];
+  const reseal = rows.filter(s => (s.openNum || 0) >= 1).sort(byFirst);
+  const cbbInfo = cbbJ && cbbJ.data && Array.isArray(cbbJ.data.info) ? cbbJ.data.info : [];
+  const cbb = cbbInfo.map(s => ({
+    code: String(s.code || ""), name: String(s.name || ""),
+    change: numOrNull(s.change_rate), rise: numOrNull(s.rise_rate),
+    turnoverRate: numOrNull(s.turnover_rate), turnover: numOrNull(s.turnover),
+    mktCap: numOrNull(s.currency_value),
+  })).filter(s => /^\d{6}$/.test(s.code)).sort((a, b) => (b.change ?? -1e9) - (a.change ?? -1e9));
+  const openInfo = openJ && openJ.data && Array.isArray(openJ.data.info) ? openJ.data.info : [];
+  const openTotal = openJ && openJ.data && openJ.data.page ? Number(openJ.data.page.total) || openInfo.length : openInfo.length;
+  const ddList = ddJ && ddJ.data && Array.isArray(ddJ.data.stock_list) ? ddJ.data.stock_list : [];
+  const damian = ddList.map(s => ({
+    code: String(s.stock_code || ""), name: String(s.stock_name || ""),
+    price: numOrNull(s.price), change: numOrNull(s.change),
+    drawdown: numOrNull(s.max_drawdown), industry: String(s.industry_block || ""),
+    amplitude: numOrNull(s.amplitude),
+  })).filter(s => /^\d{6}$/.test(s.code)).sort((a, b) => (a.drawdown ?? 1e9) - (b.drawdown ?? 1e9));
+  const stats = {
+    zt: rows.length,
+    lianban: rows.length - tiers[4].stocks.length,
+    maxH, zb: openTotal, damian: damian.length, cbb: cbb.length,
+  };
+  const cacheSeconds = isLatestDay ? 10 : 600;
+  const resp = new Response(JSON.stringify({ date: cur, days, stats, tiers, cbb, reseal, damian,
+    gaps: { cont: !contJ, cbb: !cbbJ, open: !openJ, damian: !ddJ } }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=30`,
+      "X-Content-Type-Options": "nosniff" },
+  });
+  if (rows.length) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
 

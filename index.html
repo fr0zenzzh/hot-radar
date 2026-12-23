@@ -497,15 +497,27 @@
   .fx-tag.neg { background:#dbeafe; color:#1e40af; border-color:#bfdbfe; }
   .fx-tag.mid { background:#ffedd5; color:#9a3412; border-color:#fed7aa; }
   @media (max-width:640px){ .fx-controls{margin-left:0} .fx-table{min-width:400px} }
+  /* 连板梯队（按截图结构，雷达浅色风格） */
+  .td-cols { display:grid; grid-template-columns:minmax(0,1.62fr) minmax(0,1fr); gap:12px; align-items:start; }
+  .td-left, .td-right { display:grid; gap:12px; min-width:0; }
+  @media (max-width:1240px){ .td-cols{grid-template-columns:1fr} }
+  .td-card .fx-scroll { max-height:46vh; min-height:0; }
+  .td-table { min-width:560px; }
+  .td-right .td-table { min-width:520px; }
+  .td-count { color:#f5820b; }
+  .td-fund { color:#b45309; font-weight:700; }
+  .td-card .fx-col-head .m { margin-left:auto; text-align:right; white-space:normal; }
+  @media (max-width:760px){ .td-card .fx-scroll{max-height:none} .td-table{min-width:520px} }
   /* iPad 页签变多后允许换行均分，不挤压 */
   @media (min-width:641px) and (max-width:1100px){
     .tabs { flex-wrap:wrap; }
     .tabs button { flex:1 1 16%; padding:0 8px; white-space:nowrap; }
   }
-  /* 手机端顶部页签：9 个页签三排均分，每排 3 个（电脑/iPad 不受影响） */
+  /* 手机端顶部页签：10 个页签三排均分，前两排每排4个、末排2个占满（电脑/iPad 不受影响） */
   @media (max-width:640px){
-    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
-    .tabs button { min-width:0; height:40px; padding:0 1px; font-size:clamp(12px,3.8vw,14px); white-space:nowrap; }
+    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(12,1fr); gap:4px; }
+    .tabs button { grid-column:span 3; min-width:0; height:40px; padding:0 1px; font-size:clamp(11px,3.4vw,14px); white-space:nowrap; }
+    .tabs button:nth-child(9), .tabs button:nth-child(10) { grid-column:span 6; }
   }
 </style>
 </head>
@@ -522,6 +534,7 @@
     <button id="tabYidong">异动提醒</button>
     <button id="tabLianban">连板晋级</button>
     <button id="tabZuori">昨日涨停</button>
+    <button id="tabTidui">连板梯队</button>
     <button id="tabQingxu">大盘情绪</button>
     <button id="tabFengxiang">情绪风向股</button>
     <button id="tabBankuan">板块资金流向</button>
@@ -581,6 +594,9 @@
 <div id="zuoriPage" class="hidden">
   <div id="zzBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
+<div id="tiduiPage" class="hidden">
+  <div id="tdBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
 <div id="qingxuPage" class="hidden">
   <div id="qxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
@@ -593,7 +609,7 @@
 <div id="kuaixunPage" class="hidden">
   <div id="kxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游30秒更新一次），龙虎榜一天一更、不自动刷新</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游30秒更新一次），连板梯队盘中3秒刷新（服务端10秒缓存），龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script src="/echarts.min.js"></script>
@@ -2295,6 +2311,132 @@ function renderFengxiang(){
 }
 fxSchedule();
 
+// ---- 连板梯队（按拆解口径自己实现：梯队分组 + 冲板/开板回封/大面）----
+let TD = null, tdLoading = false, tdTimer = null;
+function tdMoney(v){
+  if (!isFinite(v)) return "—";
+  const a = Math.abs(v);
+  if (a >= 1e8) return (v/1e8).toFixed(2) + "亿";
+  if (a >= 1e4) return Math.round(v/1e4) + "万";
+  return String(Math.round(v));
+}
+function tdHM(ts){
+  if (!isFinite(ts)) return "—";
+  return new Date(ts*1000).toLocaleTimeString("zh-CN", { hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Shanghai" });
+}
+function tdMD(d){ return d.slice(4,6).replace(/^0/,"") + "-" + d.slice(6,8).replace(/^0/,""); }
+function tdSchedule(){
+  clearInterval(tdTimer);
+  tdTimer = setInterval(() => {
+    if (currentTab !== "tidui" || document.hidden || !TD) return;
+    if (TD.date !== TD.days[TD.days.length-1]) return;
+    if (!fxInTrading()) return;
+    loadTidui(TD.date, true);
+  }, 3000);
+}
+async function loadTidui(date, force){
+  if (tdLoading) return;
+  if (TD && !force && (!date || date === TD.date)) { renderTidui(); return; }
+  tdLoading = true;
+  const t0 = performance.now();
+  try {
+    const j = await fetchJSON("/api/tidui" + (date ? "?date=" + date : ""));
+    TD = { ...j, updated: new Date().toLocaleTimeString("zh-CN", { hour12:false, timeZone:"Asia/Shanghai" }),
+      ms: Math.round(performance.now() - t0), error: "" };
+    renderTidui();
+  } catch (e) {
+    if (TD) { TD.error = e.message || String(e); renderTidui(); }
+    else $("tdBody").innerHTML = `<div class="card"><div class="empty">连板梯队加载失败：${esc(e.message || e)}，稍后点刷新重试。</div></div>`;
+  } finally { tdLoading = false; }
+}
+function tdFilter(rows){
+  return rows.filter(s => !query || s.name.includes(query) || s.code.includes(query) || (s.reason || "").includes(query));
+}
+function tdCard(title, count, sub, head, body, emptyText){
+  return `<div class="fx-col td-card">
+    <div class="fx-col-head"><span class="fx-dot" style="background:#f5820b"></span>
+      <span class="n">${title} <span class="td-count">(${count})</span></span>
+      <span class="m">${sub}</span></div>
+    <div class="fx-scroll td-scroll"><table class="fx-table td-table"><thead><tr>${head}</tr></thead>
+    <tbody>${body || `<tr><td colspan="7" class="empty">${emptyText}</td></tr>`}</tbody></table></div></div>`;
+}
+function renderTidui(){
+  if (!TD) return;
+  const idx = TD.days.indexOf(TD.date), md = tdMD(TD.date), st = TD.stats;
+  const tierHead = `<th>代码</th><th>名称</th><th class="num">现价</th><th class="num">涨幅</th><th class="num">封单额</th><th class="num">时间</th><th>原因</th>`;
+  const tierRow = s => `<tr class="row" data-code="${esc(s.code)}" data-name="${esc(s.name)}"
+      title="${esc([s.highDays, s.boardType, "首封 " + tdHM(s.firstTime), "末封 " + tdHM(s.lastTime), (s.openNum||0) >= 1 ? "开板 " + s.openNum + " 次" : "", s.reason].filter(Boolean).join(" · "))}">
+      <td class="code">${esc(s.code)}</td><td class="name">${esc(s.name)}</td>
+      <td class="num">${isFinite(s.price) ? s.price.toFixed(2) : "—"}</td>
+      <td class="num">${chg(s.change)}</td>
+      <td class="num td-fund">${tdMoney(s.orderAmount)}</td>
+      <td class="num">${tdHM(s.firstTime)}</td>
+      <td class="fx-reason">${esc(s.reason) || "—"}</td></tr>`;
+  const left = TD.tiers.map(t => {
+    const rows = tdFilter(t.stocks);
+    return tdCard(t.name, t.stocks.length, md + " · " + esc(t.sub), tierHead,
+      rows.map(tierRow).join(""), query ? "没有符合搜索的股票。" : "这一档没人");
+  }).join("");
+  const cbbRows = tdFilter(TD.cbb).map(s => `<tr class="row" data-code="${esc(s.code)}" data-name="${esc(s.name)}">
+      <td class="code">${esc(s.code)}</td><td class="name">${esc(s.name)}</td>
+      <td class="num">${chg(s.change)}</td><td class="num">${chg(s.rise)}</td>
+      <td class="num">${isFinite(s.turnoverRate) ? s.turnoverRate.toFixed(2) + "%" : "—"}</td>
+      <td class="num">${tdMoney(s.turnover)}</td>
+      <td class="num">${isFinite(s.mktCap) ? (s.mktCap/1e8).toFixed(2) + "亿" : "—"}</td></tr>`).join("");
+  const resealRows = tdFilter(TD.reseal).map(s => `<tr class="row" data-code="${esc(s.code)}" data-name="${esc(s.name)}"
+      title="${esc([s.highDays, s.boardType, s.reason].filter(Boolean).join(" · "))}">
+      <td class="code">${esc(s.code)}</td><td class="name">${esc(s.name)}</td>
+      <td class="num">${isFinite(s.price) ? s.price.toFixed(2) : "—"}</td>
+      <td class="num">${chg(s.change)}</td>
+      <td class="num td-fund">${tdMoney(s.orderAmount)}</td>
+      <td class="num">${s.openNum} 次</td>
+      <td class="num">${tdHM(s.firstTime)}</td></tr>`).join("");
+  const ddRows = tdFilter(TD.damian).map(s => `<tr class="row" data-code="${esc(s.code)}" data-name="${esc(s.name)}"
+      title="${esc(s.industry)}${isFinite(s.amplitude) ? " · 振幅 " + s.amplitude.toFixed(2) + "%" : ""}">
+      <td class="code">${esc(s.code)}</td><td class="name">${esc(s.name)}</td>
+      <td class="num">${isFinite(s.price) ? s.price.toFixed(2) : "—"}</td>
+      <td class="num">${chg(s.change)}</td>
+      <td class="num">${chg(s.drawdown)}</td></tr>`).join("");
+  const right =
+    tdCard("即将冲板", TD.cbb.length, md + " · 涨幅靠前，还没封板 · 3秒刷新",
+      `<th>代码</th><th>名称</th><th class="num">涨幅</th><th class="num">涨速</th><th class="num">换手</th><th class="num">成交额</th><th class="num">市值</th>`,
+      cbbRows, query ? "没有符合搜索的股票。" : "这一档没人") +
+    tdCard("开板回封", TD.reseal.length, md + " · 开过板又封回去，次数多的封得虚",
+      `<th>代码</th><th>名称</th><th class="num">现价</th><th class="num">涨幅</th><th class="num">封单额</th><th class="num">开板</th><th class="num">时间</th>`,
+      resealRows, query ? "没有符合搜索的股票。" : "这一档没人") +
+    tdCard("大面", TD.damian.length, md + " · 日内最大回撤，负得越多越难看",
+      `<th>代码</th><th>名称</th><th class="num">现价</th><th class="num">涨幅</th><th class="num">回撤</th>`,
+      ddRows, query ? "没有符合搜索的股票。" : "这一档没人");
+  $("tdBody").innerHTML = `
+    <div class="fx-topbar">
+      <span class="t">连板梯队</span>
+      <span class="fx-src">涨停 ${st.zt} · 连板 ${st.lianban} · 最高 ${st.maxH} 板 · 炸板 ${st.zb} · 大面 ${st.damian} · 冲板 ${st.cbb}</span>
+      <div class="fx-controls">
+        <button class="nav" id="tdPrev" title="上一交易日" ${idx <= 0 ? "disabled" : ""}>‹</button>
+        <span class="fx-date">${fxDateLabel(TD.date)}</span>
+        <button class="nav" id="tdNext" title="下一交易日" ${idx < 0 || idx >= TD.days.length - 1 ? "disabled" : ""}>›</button>
+        <button id="tdLatest">最新</button>
+        <button id="tdRefresh">刷新</button>
+        <span class="fx-status">${TD.error ? `<span class="err">⚠ ${esc(TD.error)}（显示上次数据）</span>`
+          : `已更新 ${esc(TD.updated)} · ${TD.ms}ms`}</span>
+      </div>
+    </div>
+    <div class="td-cols"><div class="td-left">${left}</div><div class="td-right">${right}</div></div>
+    <div class="comp-note">口径：同花顺涨停池。梯队按连板高度分组（更高为5板及以上），首板按首封时间从早到晚；开板回封是涨停池里开过板又封回去的；即将冲板是涨幅靠前还没封板的；大面是日内最大回撤榜。盘中3秒自动刷新（服务端10秒缓存），回看历史不自动刷。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选全部卡片。</div>`;
+  $("tdPrev").onclick = () => { if (idx > 0) loadTidui(TD.days[idx-1], true); };
+  $("tdNext").onclick = () => { if (idx >= 0 && idx < TD.days.length - 1) loadTidui(TD.days[idx+1], true); };
+  $("tdLatest").onclick = () => loadTidui("", true);
+  $("tdRefresh").onclick = () => loadTidui(TD.date, true);
+  document.querySelectorAll("#tdBody tr.row").forEach(tr => {
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name);
+    tr.onmouseenter = () => document.querySelectorAll(`#tdBody tr.row[data-code="${tr.dataset.code}"]`)
+      .forEach(r => r.classList.add("hl"));
+    tr.onmouseleave = () => document.querySelectorAll("#tdBody tr.row.hl")
+      .forEach(r => r.classList.remove("hl"));
+  });
+}
+tdSchedule();
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
@@ -2302,6 +2444,7 @@ function showTab(tab){
   $("tabYidong").className = tab === "yidong" ? "on" : "";
   $("tabLianban").className = tab === "lianban" ? "on" : "";
   $("tabZuori").className = tab === "zuori" ? "on" : "";
+  $("tabTidui").className = tab === "tidui" ? "on" : "";
   $("tabQingxu").className = tab === "qingxu" ? "on" : "";
   $("tabFengxiang").className = tab === "fengxiang" ? "on" : "";
   $("tabBankuan").className = tab === "bankuan" ? "on" : "";
@@ -2311,6 +2454,7 @@ function showTab(tab){
   $("yidongPage").className = tab === "yidong" ? "" : "hidden";
   $("lianbanPage").className = tab === "lianban" ? "" : "hidden";
   $("zuoriPage").className = tab === "zuori" ? "" : "hidden";
+  $("tiduiPage").className = tab === "tidui" ? "" : "hidden";
   $("qingxuPage").className = tab === "qingxu" ? "" : "hidden";
   $("fengxiangPage").className = tab === "fengxiang" ? "" : "hidden";
   $("bankuanPage").className = tab === "bankuan" ? "" : "hidden";
@@ -2319,6 +2463,7 @@ function showTab(tab){
   if (tab === "yidong") loadYidong(false);
   if (tab === "lianban") loadLianban(false);
   if (tab === "zuori") loadZuori(false);
+  if (tab === "tidui") loadTidui(TD ? TD.date : "", false);
   if (tab === "qingxu") loadQingxu(false);
   if (tab === "fengxiang") loadFengxiang(FX ? FX.date : "", false);
   if (tab === "bankuan") loadBankuan(false);
@@ -2329,6 +2474,7 @@ $("tabLonghu").onclick = () => showTab("longhu");
 $("tabYidong").onclick = () => showTab("yidong");
 $("tabLianban").onclick = () => showTab("lianban");
 $("tabZuori").onclick = () => showTab("zuori");
+$("tabTidui").onclick = () => showTab("tidui");
 $("tabQingxu").onclick = () => showTab("qingxu");
 $("tabFengxiang").onclick = () => showTab("fengxiang");
 $("tabBankuan").onclick = () => showTab("bankuan");
@@ -2351,14 +2497,16 @@ $("refreshBtn").onclick = () => {
     loadKuaixun(true).then(() => toast("已刷新"));
   } else if (currentTab === "zuori") {
     loadZuori(true).then(() => toast("已刷新"));
+  } else if (currentTab === "tidui") {
+    loadTidui(TD ? TD.date : "", true).then(() => toast("已刷新"));
   } else if (currentTab === "lianban") {
     loadLianban(true).then(() => toast("已刷新"));
   } else {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); if (TD) renderTidui(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); if (TD) renderTidui(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
