@@ -218,6 +218,18 @@
   .zz-status { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; white-space:nowrap; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; }
   .zz-status.zb { background:#ffedd5; color:#9a3412; border-color:#fed7aa; }
   .zz-status.broken { background:rgba(120,120,128,.12); color:#6e6e73; border-color:rgba(60,60,67,.15); }
+  /* 大盘情绪 */
+  .qx-hero { background:#fff; border-radius:14px; padding:18px 20px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); border-top:4px solid #f5820b; }
+  .qx-hero-top { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .qx-score { font-size:52px; font-weight:900; line-height:1; color:#c2410c; font-variant-numeric:tabular-nums; }
+  .qx-cycle { font-size:22px; font-weight:900; color:#3a3a3c; }
+  .qx-date { color:#6e6e73; font-size:12px; margin-left:auto; }
+  .qx-bar { height:14px; border-radius:999px; margin:14px 0 6px; position:relative; background:linear-gradient(90deg,#2563eb,#0d9488,#eab308,#f5820b,#dc2626); }
+  .qx-marker { position:absolute; top:-4px; width:4px; height:22px; border-radius:2px; background:#1c1c1e; box-shadow:0 0 0 2px #fff; }
+  .qx-scale { display:flex; justify-content:space-between; color:#6e6e73; font-size:11px; }
+  .qx-desc { color:#3a3a3c; font-size:13px; margin-top:10px; line-height:1.6; }
+  #qingxuPage table { min-width:720px; }
+  @media (max-width:640px){ .qx-score{font-size:42px} .qx-cycle{font-size:19px} #qingxuPage table{min-width:620px} }
   /* 综合人气榜 */
   .comp-head { flex-wrap:wrap; }
   .comp-limits { margin-left:auto; display:flex; gap:6px; }
@@ -337,6 +349,7 @@
     <button id="tabYidong">异动提醒</button>
     <button id="tabLianban">连板晋级</button>
     <button id="tabZuori">昨日涨停</button>
+    <button id="tabQingxu">大盘情绪</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -392,7 +405,10 @@
 <div id="zuoriPage" class="hidden">
   <div id="zzBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级与昨日涨停每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="qingxuPage" class="hidden">
+  <div id="qxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停与大盘情绪每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -1381,6 +1397,116 @@ function renderZuori(){
   enhanceSort($("zuoriPage"));
 }
 
+// ---- 大盘情绪（学 X看盘结构自己实现：温度评分 / 涨跌停 / 炸板率 / 晋级率 / 涨跌家数 / 指数）----
+// 数据：涨停池/炸板池/跌停池 /api/ztpool|zbpool|dtpool、大盘广度与指数 /api/market、昨日涨停行情复用 LB
+// 评分权重写在页面指标拆解表里；某项拿不到按该项一半分计并标注，不编数
+let QX = null, qxLoading = false;
+async function loadQingxu(force){
+  if (qxLoading) return;
+  qxLoading = true;
+  if (!QX) $("qxBody").innerHTML = '<div class="card"><div class="loading">正在拉大盘数据…</div></div>';
+  try {
+    await loadLianban(force);
+    let market = null, dt = null;
+    try { market = await fetchJSON("/api/market"); } catch(e) { market = null; }
+    if (LB && LB.today && LB.today.date) {
+      try {
+        const j = await fetchJSON("/api/dtpool?date=" + LB.today.date);
+        dt = ((j.data && j.data.pool) || []).filter(x => x.zdp < 50);
+      } catch(e) { dt = null; }
+    }
+    QX = { market, dt };
+    renderQingxu();
+  } catch(e) {
+    if (!QX) $("qxBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
+  } finally { qxLoading = false; }
+}
+function qxClamp(v){ return Math.max(0, Math.min(1, v)); }
+function renderQingxu(){
+  if (!LB || !QX) return;
+  const {today, prev, zb, quotes} = LB;
+  const {market, dt} = QX;
+  const pool = today.pool.filter(x => x.zdp > -50), prevPool = prev.pool.filter(x => x.zdp > -50);
+  const todayByCode = {}; pool.forEach(x => todayByCode[x.c] = x);
+  const zt = pool.length, dtCnt = dt ? dt.length : NaN;
+  const zbRate = zb && (zt + zb.length) ? zb.length / (zt + zb.length) * 100 : NaN;
+  const maxLb = pool.reduce((m,x) => Math.max(m, x.lbc||1), 0);
+  const lianCount = pool.filter(x => (x.lbc||1) >= 2).length;
+  const promoted = prevPool.filter(x => todayByCode[x.c]);
+  const promoRate = prevPool.length ? promoted.length / prevPool.length * 100 : NaN;
+  const prevChg = prevPool.map(x => todayByCode[x.c] ? +todayByCode[x.c].zdp
+    : (quotes[x.c] && isFinite(+quotes[x.c].f3) ? +quotes[x.c].f3 : NaN)).filter(isFinite);
+  const prevAvg = prevChg.length ? prevChg.reduce((a,b)=>a+b,0) / prevChg.length : NaN;
+  const breadth = market && market.breadth;
+  const redRate = breadth && breadth.total ? breadth.up / breadth.total * 100 : NaN;
+  const indices = (market && market.indices) || [];
+  const amt = indices.length >= 2 ? (+indices[0].f6 || 0) + (+indices[1].f6 || 0) : NaN; // 上证+深成，创业板是深市子集不重复加
+
+  // 情绪温度 0-100，七项加权；缺项按一半分
+  const parts = [
+    ["涨停家数", zt + " 家", isFinite(zt) ? qxClamp(zt/80)*20 : null, 20, "80家记满分"],
+    ["涨跌停比", dt ? zt + " / " + dtCnt : "跌停池没返回", dt && (zt+dtCnt) ? zt/(zt+dtCnt)*15 : null, 15, "涨停÷(涨停+跌停)"],
+    ["炸板率", isFinite(zbRate) ? zbRate.toFixed(1) + "%" : "炸板池没返回", isFinite(zbRate) ? qxClamp(1-zbRate/60)*15 : null, 15, "炸板率越低分越高，60%记0分"],
+    ["昨日涨停晋级率", isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—", isFinite(promoRate) ? qxClamp(promoRate/40)*15 : null, 15, "40%记满分"],
+    ["最高连板", maxLb ? lbLabel(maxLb) : "—", maxLb ? qxClamp(maxLb/7)*10 : null, 10, "7连板记满分"],
+    ["红盘率", isFinite(redRate) ? redRate.toFixed(1) + "%" : "涨跌家数没返回", isFinite(redRate) ? redRate/100*15 : null, 15, "沪深A股上涨家数占比"],
+    ["昨日涨停今日平均涨幅", isFinite(prevAvg) ? (prevAvg>0?"+":"") + prevAvg.toFixed(2) + "%" : "—", isFinite(prevAvg) ? qxClamp((prevAvg+3)/6)*10 : null, 10, "+3%记满分，-3%记0分"]
+  ];
+  const score = Math.round(parts.reduce((a,p) => a + (p[2] === null ? p[3]/2 : p[2]), 0));
+  const cycle = score < 25 ? "冰点" : score < 40 ? "低迷" : score < 55 ? "回暖" : score < 70 ? "活跃" : score < 85 ? "高潮" : "过热";
+  const desc = `涨停 ${zt} 家、跌停 ${dt ? dtCnt : "—"} 家、炸板率 ${isFinite(zbRate) ? zbRate.toFixed(1) + "%" : "—"}、最高 ${maxLb ? lbLabel(maxLb) : "—"}、晋级率 ${isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—"}。温度是单日快照的加权分，不是历史周期曲线；盘中会变。`;
+
+  let html = `<div class="qx-hero"><div class="qx-hero-top">
+    <div class="qx-score">${score}</div><div class="qx-cycle">情绪温度 · ${cycle}</div>
+    <div class="qx-date">${esc(today.date)} · 30秒自动刷新</div></div>
+    <div class="qx-bar"><div class="qx-marker" style="left:calc(${score}% - 2px)"></div></div>
+    <div class="qx-scale"><span>0 冰点</span><span>25 低迷</span><span>40 回暖</span><span>55 活跃</span><span>70 高潮</span><span>85 过热</span></div>
+    <div class="qx-desc">${esc(desc)}</div></div>`;
+
+  const cards = [
+    ["涨停家数", zt, "pos"], ["跌停家数", dt ? dtCnt : "—", "neg"],
+    ["炸板家数 / 炸板率", zb ? zb.length + " / " + zbRate.toFixed(1) + "%" : "—", ""],
+    ["最高连板", maxLb ? lbLabel(maxLb) : "—", "pos"],
+    ["连板股（2板+）", lianCount, ""],
+    ["昨日涨停晋级率", isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—", ""],
+    ["上涨 / 下跌家数", breadth ? breadth.up + " / " + breadth.down : "—", ""],
+    ["红盘率", isFinite(redRate) ? redRate.toFixed(1) + "%" : "—", redRate >= 50 ? "pos" : "neg"],
+    ["昨日涨停今日平均", isFinite(prevAvg) ? (prevAvg>0?"+":"") + prevAvg.toFixed(2) + "%" : "—", prevAvg > 0 ? "pos" : "neg"],
+    ["两市成交额", isFinite(amt) && amt ? yi(amt) : "—", ""],
+    ["首板家数", pool.filter(x => (x.lbc||1) <= 1).length, ""],
+    ["晋级 / 昨日涨停", promoted.length + " / " + prevPool.length, ""]
+  ];
+  html += `<div class="lh-stats">${cards.map((c,i)=>
+    `<div class="lh-stat" style="border-top-color:${PALETTE[i%PALETTE.length][2]}"><div class="k">${esc(c[0])}</div><div class="v ${c[2]}">${esc(c[1])}</div></div>`).join("")}</div>`;
+
+  const idxRows = indices.map(q => `<tr><td><div class="yd-name">${esc(q.f14)}</div><div class="yd-sub">${esc(q.f12)}</div></td>
+    <td class="num money">${isFinite(+q.f2) ? (+q.f2).toFixed(2) : "—"}</td>
+    <td class="num">${chg(isFinite(+q.f3) ? +q.f3 : NaN)}</td>
+    <td class="num money">${isFinite(+q.f6) && +q.f6 ? yi(+q.f6) : "—"}</td></tr>`).join("");
+  html += ydSection(4, "主要指数", indices.length,
+    '<th>指数</th><th class="num">点位</th><th class="num">涨跌幅</th><th class="num">成交额</th>', idxRows);
+
+  const partRows = parts.map(p => `<tr><td>${esc(p[0])}</td><td class="num money">${esc(p[1])}</td>
+    <td class="num money">${p[2] === null ? (p[3]/2).toFixed(1) + "（缺数据按一半）" : p[2].toFixed(1)}</td>
+    <td class="num money">${p[3]}</td><td>${esc(p[4])}</td></tr>`).join("");
+  html += ydSection(1, "情绪温度拆解（满分100）", parts.length,
+    '<th>指标</th><th class="num">当前数值</th><th class="num">得分</th><th class="num">满分</th><th>口径</th>', partRows);
+
+  const heights = [...new Set(pool.map(x => x.lbc||1))].sort((a,b)=>b-a);
+  const ladderRows = heights.map(h => {
+    const n = pool.filter(x => (x.lbc||1) === h).length;
+    return `<tr><td><span class="lianban${h<=1?" first":""}">${lbLabel(h)}</span></td>
+      <td class="num money">${n}</td><td class="num money">${zt ? (n/zt*100).toFixed(1) + "%" : "—"}</td>
+      <td class="lb-names">${pool.filter(x => (x.lbc||1) === h).map(x => esc(x.n)).join("、")}</td></tr>`;
+  }).join("");
+  html += ydSection(6, "连板梯队分布", zt,
+    '<th>连板高度</th><th class="num">家数</th><th class="num">占涨停比</th><th>个股</th>', ladderRows);
+
+  html += `<div class="comp-note">口径：涨停/跌停/炸板池与指数、涨跌家数来自东财公开接口经本站转发缓存60秒；涨跌家数为沪深A股（不含北交所），两市成交额为上证+深成指数成交额相加（创业板是深市子集不重复计）。情绪温度是本站按上表权重算的单日快照分，冰点/回暖/高潮等为分段标签，不是历史周期判断；历史情绪曲线需自建归档，接口没有，未做。某项数据没返回时按该项一半分计并在拆解表标注。</div>`;
+  $("qxBody").innerHTML = html;
+  enhanceSort($("qingxuPage"));
+}
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
@@ -1388,20 +1514,24 @@ function showTab(tab){
   $("tabYidong").className = tab === "yidong" ? "on" : "";
   $("tabLianban").className = tab === "lianban" ? "on" : "";
   $("tabZuori").className = tab === "zuori" ? "on" : "";
+  $("tabQingxu").className = tab === "qingxu" ? "on" : "";
   $("hotPage").className = tab === "hot" ? "" : "hidden";
   $("longhuPage").className = tab === "longhu" ? "" : "hidden";
   $("yidongPage").className = tab === "yidong" ? "" : "hidden";
   $("lianbanPage").className = tab === "lianban" ? "" : "hidden";
   $("zuoriPage").className = tab === "zuori" ? "" : "hidden";
+  $("qingxuPage").className = tab === "qingxu" ? "" : "hidden";
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
   if (tab === "yidong") loadYidong(false);
   if (tab === "lianban" || tab === "zuori") loadLianban(false);
+  if (tab === "qingxu") loadQingxu(false);
 }
 $("tabHot").onclick = () => showTab("hot");
 $("tabLonghu").onclick = () => showTab("longhu");
 $("tabYidong").onclick = () => showTab("yidong");
 $("tabLianban").onclick = () => showTab("lianban");
 $("tabZuori").onclick = () => showTab("zuori");
+$("tabQingxu").onclick = () => showTab("qingxu");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
 $("lhLatest").onclick = () => loadLonghu("");
 
@@ -1410,6 +1540,8 @@ $("refreshBtn").onclick = () => {
     loadLonghu($("lhDate").value || "", true);
   } else if (currentTab === "yidong") {
     loadYidong(true).then(() => toast("已刷新"));
+  } else if (currentTab === "qingxu") {
+    loadQingxu(true).then(() => toast("已刷新"));
   } else if (currentTab === "lianban" || currentTab === "zuori") {
     loadLianban(true).then(() => toast("已刷新"));
   } else {
@@ -1508,20 +1640,21 @@ wrapKeepScroll("renderLonghu", "longhuPage");
 wrapKeepScroll("renderYidong", "yidongPage");
 wrapKeepScroll("renderLianban", "lianbanPage");
 wrapKeepScroll("renderZuori", "zuoriPage");
+wrapKeepScroll("renderQingxu", "qingxuPage");
 // 用户正在滑动时本轮自动刷新跳过，不打断手势
 let lastInteract = 0;
 document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {capture:true, passive:true});
 document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
 function autoTick(){
   if (Date.now() - lastInteract < 4000) return;
-  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban" || currentTab === "zuori") loadLianban(true);
+  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban" || currentTab === "zuori") loadLianban(true); if (currentTab === "qingxu") loadQingxu(true);
 }
 
 refresh(false);
 let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban" || currentTab === "zuori") loadLianban(true); timer = setInterval(autoTick, 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban" || currentTab === "zuori") loadLianban(true); if (currentTab === "qingxu") loadQingxu(true); timer = setInterval(autoTick, 30000); }
 });
 </script>
 </body>

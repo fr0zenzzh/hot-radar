@@ -71,6 +71,25 @@ export default {
         skipCache: (data) => !data.data.pool.length,
       });
     }
+    if (url.pathname === "/api/dtpool") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const date = url.searchParams.get("date") || "";
+      if (!isValidDate(date)) return json({ error: "日期格式不对，要 2026-12-22 这样" }, 400);
+      const isHistory = date < shanghaiToday();
+      return proxy(request, ctx, {
+        upstream: "https://push2ex.eastmoney.com/getTopicDTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
+        referer: "https://quote.eastmoney.com/",
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
+        staleSeconds: isHistory ? 3600 : 120,
+        cachePath: "/api/dtpool?date=" + date,
+        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "跌停池没返回数据",
+        skipCache: (data) => !data.data.pool.length,
+      });
+    }
+    if (url.pathname === "/api/market") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      return handleMarket(request, ctx);
+    }
     if (url.pathname === "/api/quotes") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       const codes = (url.searchParams.get("codes") || "").split(",").filter(Boolean);
@@ -107,6 +126,51 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// 大盘情绪：主要指数 + 沪深A股涨跌家数（服务端聚合，只回汇总，不把全市场明细发给页面）
+// 边缘缓存 60 秒；某一路拿不到就回 null，页面标注缺口，不编数
+async function handleMarket(request, ctx) {
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/market", request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9", Referer: "https://quote.eastmoney.com/" };
+  const getJson = async (u) => {
+    const r = await fetch(u, { headers, cf: { cacheTtl: 60, cacheEverything: true } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  };
+  let indices = null, breadth = null;
+  try {
+    const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14&secids=1.000001,0.399001,0.399006,1.000688");
+    const diff = j && j.data && j.data.diff;
+    if (Array.isArray(diff) && diff.length) indices = diff;
+  } catch (e) { /* 指数拿不到，页面标注 */ }
+  try {
+    const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=6000&po=1&np=1&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6");
+    const diff = j && j.data && j.data.diff;
+    if (Array.isArray(diff) && diff.length > 1000) {
+      let up = 0, down = 0, flat = 0, amount = 0;
+      for (const q of diff) {
+        const c = +q.f3;
+        if (isFinite(c)) { if (c > 0) up++; else if (c < 0) down++; else flat++; }
+        if (isFinite(+q.f6)) amount += +q.f6;
+      }
+      breadth = { up, down, flat, total: up + down + flat, amount };
+    }
+  } catch (e) { /* 涨跌家数拿不到，页面标注 */ }
+  if (!indices && !breadth) return json({ error: "大盘数据没返回" }, 502);
+  const resp = new Response(JSON.stringify({ indices, breadth }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=120",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
 
 async function handleLonghu(request, url, ctx) {
   // 只允许一个 date 参数，且必须是合法的 YYYY-MM-DD，防止任意参数透传到上游
