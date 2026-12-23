@@ -142,6 +142,10 @@ export default {
       if (end && !/^\d{4}$/.test(end)) return json({ error: "end 要 1120 这样的四位时间" }, 400);
       return handlePlates(request, ctx, end);
     }
+    if (url.pathname === "/api/tradedays") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      return handleTradedays(request, ctx);
+    }
     if (url.pathname === "/api/fengxiang") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       const date = url.searchParams.get("date") || "";
@@ -175,6 +179,36 @@ export default {
 // 未来交易日上游会给预生成名单，这里直接拒绝，避免误当当日数据。
 // 当日边缘缓存30秒（前端3秒刷新只读缓存，不高频打上游），历史日期缓存10分钟。
 // 上游从云端偶发慢/超时：交易日历与数据并行取，数据失败重试一次。
+// 交易日历：同花顺公开日历，近45天交易日升序。涨停时间轴用它判定最近交易日，
+// 节假日/周末/盘前回退上一交易日并在页面显示数据日期，绝不把上一交易日当今天。
+async function handleTradedays(request, ctx) {
+  const today = shanghaiToday().replace(/-/g, "");
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/tradedays?d=" + today, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const start = new Date(Date.now() - 45 * 86400000);
+  const startStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(start).replace(/-/g, "");
+  let dj = null;
+  try {
+    const r = await fetch("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/",
+      { headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*",
+          Referer: "https://data.10jqka.com.cn/" }, signal: AbortSignal.timeout(15000) });
+    if (r.ok) dj = await r.json();
+  } catch (e) { dj = null; }
+  const days = dj && Array.isArray(dj.data)
+    ? dj.data.filter(d => /^\d{8}$/.test(d) && d <= today) : [];
+  if (!days.length) return json({ error: "交易日历暂时没返回" }, 502);
+  const resp = new Response(JSON.stringify({ today, days }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=300",
+      "X-Content-Type-Options": "nosniff" },
+  });
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
 const FX_CATS = ["高位股", "前期高位", "板块龙头", "异动股"];
 async function handleFengxiang(request, ctx, date) {
   const today = shanghaiToday().replace(/-/g, "");

@@ -2541,19 +2541,34 @@ async function loadZtsjz(force){
   ztLoading = true;
   if (!ZT) $("ztBody").innerHTML = '<div class="card"><div class="loading">正在拉涨停池…</div></div>';
   try {
-    // 从今天往回找最近一个有涨停池的交易日：节假日/盘前自动回退上一交易日，页面显示实际日期
-    const d = new Date(new Date().toLocaleString("en-US", {timeZone:"Asia/Shanghai"}));
-    const todayStr = lbDateStr(d);
+    // 用交易日历判定最近交易日：节假日/周末取上一交易日，今天是交易日但09:15前也看上一交易日；
+    // 页面显示数据日期并标注「上一交易日」，绝不把上一交易日当今天。日历拉不到才退回逐日探池（同样按实际日期标注）。
+    const nowSH = new Date(new Date().toLocaleString("en-US", {timeZone:"Asia/Shanghai"}));
+    const todayStr = lbDateStr(nowSH);
+    const hhmm = String(nowSH.getHours()).padStart(2,"0") + String(nowSH.getMinutes()).padStart(2,"0");
+    let candidates = [];
+    try {
+      const cal = await fetchJSON("/api/tradedays");
+      const days = (cal.days || []).map(d => d.slice(0,4) + "-" + d.slice(4,6) + "-" + d.slice(6,8))
+        .filter(d => d <= todayStr);
+      if (days.length) {
+        let idx = days.length - 1;
+        if (days[idx] === todayStr && hhmm < "0915" && idx > 0) idx--;
+        candidates = days.slice(Math.max(0, idx - 2), idx + 1).reverse();
+      }
+    } catch(e) { candidates = []; }
+    if (!candidates.length) {
+      const d = new Date(nowSH);
+      for (let i = 0; i < 10; i++) { candidates.push(lbDateStr(d)); d.setDate(d.getDate() - 1); }
+    }
     let found = null;
-    for (let i = 0; i < 10 && !found; i++) {
-      const ds = lbDateStr(d);
+    for (const ds of candidates) {
       try {
         const pool = await lbPool(ds);
-        if (pool.length) found = { date: ds, pool };
+        if (pool.length) { found = { date: ds, pool }; break; }
       } catch(e) { /* 这一天没数据，继续往回找 */ }
-      d.setDate(d.getDate() - 1);
     }
-    if (!found) throw new Error("近10天涨停池都没数据");
+    if (!found) throw new Error("最近交易日涨停池都没数据");
     const stocks = found.pool.filter(x => x.c && x.n && x.zdp > -50);
     // 主力资金（当日全天主力净额 f62）：失败不静默，页面标注没拉到
     let fund = null;
@@ -2622,15 +2637,16 @@ function renderZtsjz(){
       </div>`;
     }).join("")
     : `<div class="empty">${query ? "没有符合搜索的股票。" : "暂无涨停股。"}</div>`;
+  const ztScrolls = [...document.querySelectorAll("#ztBody .zt-scroll")].map(el => el.scrollTop);
   $("ztBody").innerHTML = `
     <div class="fx-topbar">
       <span class="t">涨停股池 + 时间轴</span>
       <span class="fx-src">东财涨停池 · 行业口径</span>
       <div class="fx-controls">
-        <span class="fx-date">${ztDateLabel(ZT.date)}${ZT.isToday ? "" : "（上一交易日）"}</span>
+        <span class="fx-date">数据日期 ${ztDateLabel(ZT.date)}${ZT.isToday ? "" : "（上一交易日，非今日）"}</span>
         <button id="ztRefresh">刷新</button>
         <span class="fx-status">${ZT.error ? `<span class="err">⚠ ${esc(ZT.error)}（显示上次数据）</span>`
-          : `更新 ${esc(ZT.updated)} · ${ZT.stocks.length}只`}</span>
+          : `更新 ${esc(ZT.updated)} · ${ZT.stocks.length}只 · 盘中每30秒自动刷新`}</span>
       </div>
     </div>
     <div class="zt-cols">
@@ -2643,7 +2659,8 @@ function renderZtsjz(){
         <div class="zt-scroll">${right}</div>
       </div>
     </div>
-    <div class="comp-note">口径：东财涨停池，板块为行业口径（不是概念）。左栏标签时间是首封，右栏按末封倒序，首封/末封/炸板次数/封单均为池内真值。龙头/中军/先锋是前端按同行业内连板数、首封时间排序贴的参考标签，不是数据源字段。主力净额为当日全天口径，不是封板那一刻的资金${ZT.fund ? "" : "；这次主力资金接口没拉到，所以没显示，不拿别的数顶替"}。节假日/盘前自动回退上一交易日并标注日期。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选两栏。</div>`;
+    <div class="comp-note">口径：东财涨停池，板块为行业口径（不是概念）。左栏标签时间是首封，右栏按末封倒序，首封/末封/炸板次数/封单均为池内真值。龙头/中军/先锋是前端按同行业内连板数、首封时间排序贴的参考标签，不是数据源字段。主力净额为当日全天口径，不是封板那一刻的资金${ZT.fund ? "" : "；这次主力资金接口没拉到，所以没显示，不拿别的数顶替"}。数据日期按交易日历判定：节假日/周末/盘前09:15前回退上一交易日并在顶部标注，绝不把上一交易日当今天。盘中每30秒自动刷新（涨停池服务端缓存60秒），顶部显示更新时间。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选两栏。</div>`;
+  document.querySelectorAll("#ztBody .zt-scroll").forEach((el, i) => { if (ztScrolls[i]) el.scrollTop = ztScrolls[i]; });
   $("ztRefresh").onclick = () => loadZtsjz(true);
   document.querySelectorAll("#ztBody [data-ztcode]").forEach(el => {
     el.onclick = e => { e.stopPropagation(); linkStock(el.dataset.ztcode, el.dataset.ztname); };
@@ -2667,6 +2684,11 @@ function showFxSub(sub){
 }
 document.querySelectorAll("#fxSubtabs button").forEach(b =>
   b.onclick = () => showFxSub(b.dataset.fxsub));
+setInterval(() => {
+  if (currentTab !== "fengxiang" || fxSub !== "zt" || document.hidden) return;
+  if (!fxInTrading()) return; // 只在盘中自动刷新；盘前显示上一交易日，开盘后自动切到今日
+  loadZtsjz(true);
+}, 30000);
 
 
 // ---- 连板梯队（按拆解口径自己实现：梯队分组 + 冲板/开板回封/大面）----
