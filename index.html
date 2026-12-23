@@ -593,7 +593,7 @@
 <div id="kuaixunPage" class="hidden">
   <div id="kxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游15秒更新一次），龙虎榜一天一更、不自动刷新</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游30秒更新一次），龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script src="/echarts.min.js"></script>
@@ -2255,7 +2255,7 @@ function renderFengxiang(){
         <button class="nav" id="fxPrev" title="上一交易日" ${idx <= 0 ? "disabled" : ""}>‹</button>
         <span class="fx-date">${fxDateLabel(FX.date)}</span>
         <button class="nav" id="fxNext" title="下一交易日" ${idx < 0 || idx >= FX.days.length - 1 ? "disabled" : ""}>›</button>
-        <select id="fxInterval" title="盘中自动刷新间隔（上游15秒更新一次，间隔内读缓存）">
+        <select id="fxInterval" title="盘中自动刷新间隔（上游30秒更新一次，间隔内读缓存）">
           ${[3,5,10,30].map(n => `<option value="${n}" ${fxInterval === n ? "selected" : ""}>${n}秒</option>`).join("")}
         </select>
         <button id="fxRefresh">刷新</button>
@@ -2264,7 +2264,7 @@ function renderFengxiang(){
       </div>
     </div>
     <div class="fx-cols">${cols}</div>
-    <div class="comp-note">口径：同花顺情绪风向标。高位股是正在突破空间高度的股票，前期高位看是否止跌，板块龙头是热门板块风向股，异动股是分时异动股；高位/前期高位名单按前一收盘确定，龙头/异动为当日盘中。均涨幅按明细重算；5涨幅截止日可能比涨幅晚一天，历史日期的连板/冲高回落标签可能缺失。盘中按所选间隔自动刷新（上游15秒更新一次，间隔内读缓存），回看历史不自动刷。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选四栏。</div>`;
+    <div class="comp-note">口径：同花顺情绪风向标。高位股是正在突破空间高度的股票，前期高位看是否止跌，板块龙头是热门板块风向股，异动股是分时异动股；高位/前期高位名单按前一收盘确定，龙头/异动为当日盘中。均涨幅按明细重算；5涨幅截止日可能比涨幅晚一天，历史日期的连板/冲高回落标签可能缺失。盘中按所选间隔自动刷新（上游30秒更新一次，间隔内读缓存），回看历史不自动刷。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选四栏。</div>`;
   $("fxPrev").onclick = () => { if (idx > 0) loadFengxiang(FX.days[idx-1], true); };
   $("fxNext").onclick = () => { if (idx >= 0 && idx < FX.days.length - 1) loadFengxiang(FX.days[idx+1], true); };
   $("fxRefresh").onclick = () => loadFengxiang(FX.date, true);

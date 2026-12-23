@@ -167,7 +167,8 @@ export default {
 // 情绪风向股：同花顺情绪风向标 + 交易日历（均免登录公开 JSON，无写死凭据/sign）。
 // date 是观察交易日：高位/前期高位名单按前一收盘定，板块龙头/异动是当日盘中；
 // 未来交易日上游会给预生成名单，这里直接拒绝，避免误当当日数据。
-// 当日边缘缓存15秒（前端3秒刷新只读缓存，不高频打上游），历史日期缓存10分钟。
+// 当日边缘缓存30秒（前端3秒刷新只读缓存，不高频打上游），历史日期缓存10分钟。
+// 上游从云端偶发慢/超时：交易日历与数据并行取，数据失败重试一次。
 const FX_CATS = ["高位股", "前期高位", "板块龙头", "异动股"];
 async function handleFengxiang(request, ctx, date) {
   const today = shanghaiToday().replace(/-/g, "");
@@ -179,19 +180,27 @@ async function handleFengxiang(request, ctx, date) {
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
     Referer: "https://data.10jqka.com.cn/" };
   const getJson = async (u) => {
-    const r = await fetch(u, { headers, signal: AbortSignal.timeout(9000) });
+    const r = await fetch(u, { headers, signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
+  };
+  const windUrl = (d) =>
+    "https://data.10jqka.com.cn/mobileapi/hotspot_focus/market_state/v1/get_wind_vane_stock?date=" + d;
+  const getWind = async (d) => {
+    try { return await getJson(windUrl(d)); }
+    catch (e) { return getJson(windUrl(d)); } // 上游偶发超时，重试一次
   };
   // 交易日历：往前约45天，升序，只保留不晚于今天的
   const start = new Date(Date.now() - 45 * 86400000);
   const startStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
     year: "numeric", month: "2-digit", day: "2-digit" }).format(start).replace(/-/g, "");
-  let days = [];
-  try {
-    const dj = await getJson("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/");
-    if (dj && Array.isArray(dj.data)) days = dj.data.filter(d => /^\d{8}$/.test(d) && d <= today);
-  } catch (e) { days = []; }
+  // 日历与数据并行取：指定日期直接取该日；没指定先按今天取，周末/盘前再补取最近交易日
+  const [dj, wjFirst] = await Promise.all([
+    getJson("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/").catch(() => null),
+    getWind(date || today).catch((e) => ({ __err: e })),
+  ]);
+  const days = dj && Array.isArray(dj.data)
+    ? dj.data.filter(d => /^\d{8}$/.test(d) && d <= today) : [];
   let cur = date;
   if (!cur) {
     if (!days.length) return json({ error: "交易日历暂时没返回" }, 502);
@@ -201,10 +210,12 @@ async function handleFengxiang(request, ctx, date) {
   } else if (days.length && !days.includes(cur)) {
     return json({ error: cur + " 不是交易日（或超出近45天可查范围）" }, 400);
   }
-  let wj;
-  try {
-    wj = await getJson("https://data.10jqka.com.cn/mobileapi/hotspot_focus/market_state/v1/get_wind_vane_stock?date=" + cur);
-  } catch (e) {
+  let wj = wjFirst;
+  if (cur !== (date || today)) {
+    wj = await getWind(cur).catch((e) => ({ __err: e }));
+  }
+  if (wj && wj.__err) {
+    const e = wj.__err;
     return json({ error: "情绪风向股数据源连接失败：" + (e && e.message ? e.message : e) }, 502);
   }
   if (!wj || wj.status_code !== 0 || !wj.data || !Array.isArray(wj.data.tab_list)) {
@@ -227,7 +238,7 @@ async function handleFengxiang(request, ctx, date) {
   });
   const total = tabs.reduce((a, t) => a + t.stocks.length, 0);
   const isLatest = days.length ? cur === days[days.length - 1] : cur === today;
-  const cacheSeconds = isLatest ? 15 : 600;
+  const cacheSeconds = isLatest ? 30 : 600;
   const resp = new Response(JSON.stringify({ date: cur, days, tabs, total }), {
     status: 200,
     headers: { "Content-Type": "application/json; charset=utf-8",
