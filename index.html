@@ -464,14 +464,10 @@
     .comp-table { min-width:1120px; }
     .concept-tags { min-width:200px; padding-right:16px; }
   }
-  /* 手机端顶部页签：8 个页签横滑条，不换行不挤压（电脑/iPad 不受影响） */
+  /* 手机端顶部页签：8 个页签两排均分，每排 4 个（电脑/iPad 不受影响） */
   @media (max-width:640px){
-    .tabs { width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
-      -webkit-overflow-scrolling:touch; touch-action:pan-x pan-y;
-      overscroll-behavior-x:contain; scroll-behavior:smooth;
-      scrollbar-width:none; -ms-overflow-style:none; }
-    .tabs::-webkit-scrollbar { display:none; }
-    .tabs button { flex:0 0 auto; height:40px; padding:0 14px; font-size:14px; white-space:nowrap; }
+    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+    .tabs button { min-width:0; height:40px; padding:0 1px; font-size:clamp(11px,3.4vw,13px); white-space:nowrap; }
   }
 </style>
 </head>
@@ -2128,9 +2124,6 @@ function showTab(tab){
   $("qingxuPage").className = tab === "qingxu" ? "" : "hidden";
   $("bankuanPage").className = tab === "bankuan" ? "" : "hidden";
   $("kuaixunPage").className = tab === "kuaixun" ? "" : "hidden";
-  // 手机端页签横滑条：选中项自动滚入可见（电脑/iPad 页签不滚动，无副作用）
-  const onBtn = document.querySelector(".tabs button.on");
-  if (onBtn) requestAnimationFrame(() => onBtn.scrollIntoView({ behavior:"smooth", inline:"center", block:"nearest" }));
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
   if (tab === "yidong") loadYidong(false);
   if (tab === "lianban") loadLianban(false);
