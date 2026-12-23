@@ -209,6 +209,11 @@
     .foot { font-size:11px; padding:0 4px; }
   }
 
+  /* 连板晋级 */
+  .lb-names { white-space:normal; line-height:1.7; min-width:180px; }
+  .lb-broken { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; background:rgba(120,120,128,.12); color:#6e6e73; border:1px solid rgba(60,60,67,.15); white-space:nowrap; }
+  #lianbanPage table { min-width:980px; }
+  @media (max-width:640px){ #lianbanPage table { min-width:860px; } }
   /* 综合人气榜 */
   .comp-head { flex-wrap:wrap; }
   .comp-limits { margin-left:auto; display:flex; gap:6px; }
@@ -326,6 +331,7 @@
     <button id="tabHot" class="on">综合人气榜</button>
     <button id="tabLonghu">龙虎榜</button>
     <button id="tabYidong">异动提醒</button>
+    <button id="tabLianban">连板晋级</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -375,7 +381,10 @@
 <div id="yidongPage" class="hidden">
   <div id="ydBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜与异动提醒每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="lianbanPage" class="hidden">
+  <div id="lbBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒与连板晋级每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script>
@@ -1145,20 +1154,175 @@ async function loadYidong(force){
     if (!ydLoaded) $("ydBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
   } finally { ydLoading = false; }
 }
+// ---- 连板晋级（学 X看盘结构自己实现：梯队 / 晋级率 / 昨日连板今日表现 / 炸板）----
+// 数据：东财涨停池 /api/ztpool（今日+上一交易日）、炸板池 /api/zbpool、批量行情 /api/quotes，均经本站转发缓存
+let LB = null, lbLoaded = false, lbLoading = false;
+const lbMatch = x => !query || String(x.n || "").includes(query) || String(x.c || "").includes(query);
+const lbLabel = n => n <= 1 ? "首板" : n + "连板";
+function lbTime(v){
+  const s = String(v || 0).padStart(6, "0");
+  return (!v || s === "000000") ? "—" : s.slice(0,2) + ":" + s.slice(2,4) + ":" + s.slice(4,6);
+}
+function lbDateStr(d){
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate());
+}
+async function lbPool(date){
+  const j = await fetchJSON("/api/ztpool?date=" + date);
+  return ((j.data && j.data.pool) || []).filter(x => x.zdp > -50);
+}
+async function loadLianban(force){
+  if (lbLoading || (lbLoaded && !force)) return;
+  lbLoading = true;
+  if (!lbLoaded) $("lbBody").innerHTML = '<div class="card"><div class="loading">正在拉涨停池…</div></div>';
+  try {
+    // 从今天往回找最近两个有涨停池的交易日（周末/盘前自动回退）
+    const days = [];
+    const d = new Date(new Date().toLocaleString("en-US", {timeZone:"Asia/Shanghai"}));
+    for (let i = 0; i < 10 && days.length < 2; i++) {
+      const ds = lbDateStr(d);
+      try {
+        const pool = await lbPool(ds);
+        if (pool.length) days.push({date: ds, pool});
+      } catch(e) { /* 这一天没数据，继续往回找 */ }
+      d.setDate(d.getDate() - 1);
+    }
+    if (!days.length) throw new Error("近10天涨停池都没数据");
+    const today = days[0], prev = days[1] || {date:"", pool:[]};
+    let zb = [];
+    try {
+      const j = await fetchJSON("/api/zbpool?date=" + today.date);
+      zb = ((j.data && j.data.pool) || []).filter(x => x.zdp > -50);
+    } catch(e) { zb = null; } // 炸板池拿不到就标注，不编
+    // 昨日涨停股今日涨幅（断板表现）
+    const quotes = {};
+    const codes = prev.pool.map(x => x.c).filter(Boolean);
+    if (codes.length) {
+      try {
+        const j = await fetchJSON("/api/quotes?codes=" + codes.join(","));
+        ((j.data && j.data.diff) || []).forEach(q => { quotes[q.f12] = q; });
+      } catch(e) { /* 行情拿不到，今日涨幅显示 — */ }
+    }
+    LB = {today, prev, zb, quotes};
+    lbLoaded = true;
+    renderLianban();
+  } catch(e) {
+    if (!lbLoaded) $("lbBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
+  } finally { lbLoading = false; }
+}
+function lbRow(x, extra){
+  const zt = x.zttj && x.zttj.days ? `${x.zttj.days}天${x.zttj.ct}板` : "—";
+  return `<tr class="row" data-code="${esc(x.c)}" data-name="${esc(x.n)}">
+    <td><div class="yd-name">${esc(x.n)}</div><div class="yd-sub">${esc(x.c)} · ${esc(x.hybk || "—")}</div></td>
+    <td><span class="lianban${x.lbc<=1?" first":""}">${lbLabel(x.lbc||1)}</span>${extra||""}</td>
+    <td class="num">${chg(isFinite(+x.zdp) ? +x.zdp : NaN)}</td>
+    <td class="num money">${lbTime(x.fbt)}</td>
+    <td class="num money">${lbTime(x.lbt)}</td>
+    <td class="num money">${x.fund ? yi(+x.fund) : "—"}</td>
+    <td class="num money">${x.zbc || 0}</td>
+    <td class="num money">${isFinite(+x.hs) ? (+x.hs).toFixed(2) + "%" : "—"}</td>
+    <td class="num money">${x.amount ? yi(+x.amount) : "—"}</td>
+    <td class="num money">${x.ltsz ? yi(+x.ltsz) : "—"}</td>
+    <td class="num money">${zt}</td></tr>`;
+}
+const LB_HEAD = '<th>股票名称</th><th>连板</th><th class="num">涨幅</th><th class="num">首次封板</th><th class="num">最后封板</th><th class="num">封单金额</th><th class="num">炸板次数</th><th class="num">换手率</th><th class="num">成交额</th><th class="num">流通市值</th><th class="num">近期涨停</th>';
+function renderLianban(){
+  if (!LB) return;
+  const {today, prev, zb, quotes} = LB;
+  const pool = today.pool, prevPool = prev.pool;
+  const todayByCode = {}; pool.forEach(x => todayByCode[x.c] = x);
+  const maxLb = pool.reduce((m,x) => Math.max(m, x.lbc||1), 0);
+  const lianCount = pool.filter(x => (x.lbc||1) >= 2).length;
+  const promoted = prevPool.filter(x => todayByCode[x.c]);
+  const promoRate = prevPool.length ? promoted.length / prevPool.length * 100 : NaN;
+  const zbCount = zb ? zb.length : NaN;
+  const zbRate = zb && (pool.length + zb.length) ? zb.length / (pool.length + zb.length) * 100 : NaN;
+  const cards = [
+    ["涨停家数 " + today.date.slice(5), pool.length, ""],
+    ["最高连板", maxLb ? lbLabel(maxLb) : "—", "pos"],
+    ["连板股（2板+）", lianCount, ""],
+    ["昨日涨停晋级率", isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—", ""],
+    ["晋级 / 昨日涨停", promoted.length + " / " + prevPool.length, ""],
+    ["炸板家数 / 炸板率", zb ? zbCount + " / " + zbRate.toFixed(1) + "%" : "—", ""]
+  ];
+  let html = `<div class="lh-stats">${cards.map((c,i)=>
+    `<div class="lh-stat" style="border-top-color:${PALETTE[i%PALETTE.length][2]}"><div class="k">${esc(c[0])}</div><div class="v ${c[2]}">${esc(c[1])}</div></div>`).join("")}</div>`;
+
+  // 晋级率：昨日各高度 -> 今日晋级
+  const heights = [...new Set(prevPool.map(x => x.lbc||1))].sort((a,b)=>a-b);
+  const rateRows = heights.map(h => {
+    const base = prevPool.filter(x => (x.lbc||1) === h);
+    const up = base.filter(x => todayByCode[x.c]);
+    const rate = base.length ? up.length / base.length * 100 : NaN;
+    const names = up.map(x => esc(x.n)).join("、") || "—";
+    return `<tr><td><span class="lianban${h<=1?" first":""}">${lbLabel(h)}</span> → ${lbLabel(h+1)}</td>
+      <td class="num money">${base.length}</td><td class="num money">${up.length}</td>
+      <td class="num money">${isFinite(rate) ? rate.toFixed(1) + "%" : "—"}</td>
+      <td class="lb-names">${names}</td></tr>`;
+  }).join("");
+  html += ydSection(2, `连板晋级率（${prev.date.slice(5)} → ${today.date.slice(5)}）`, prevPool.length,
+    '<th>晋级路径</th><th class="num">昨日家数</th><th class="num">今日晋级</th><th class="num">晋级率</th><th>晋级个股</th>', rateRows);
+
+  // 连板梯队：按高度分组
+  const groups = [...new Set(pool.map(x => x.lbc||1))].sort((a,b)=>b-a);
+  groups.forEach((h, gi) => {
+    const rows = pool.filter(x => (x.lbc||1) === h && lbMatch(x))
+      .sort((a,b) => (a.fbt||999999) - (b.fbt||999999)).map(x => lbRow(x)).join("");
+    if (!rows && query) return;
+    html += ydSection(gi, `${lbLabel(h)}梯队`, pool.filter(x => (x.lbc||1) === h).length, LB_HEAD, rows);
+  });
+
+  // 昨日连板今日表现（昨日2板+，含断板）
+  const prevLian = prevPool.filter(x => (x.lbc||1) >= 2 && lbMatch(x)).map(x => {
+    const t = todayByCode[x.c];
+    const q = quotes[x.c];
+    const chgToday = t ? +t.zdp : (q && isFinite(+q.f3) ? +q.f3 : NaN);
+    return {x, t, chgToday};
+  }).sort((a,b) => (isFinite(b.chgToday)?b.chgToday:-999) - (isFinite(a.chgToday)?a.chgToday:-999));
+  const prevRows = prevLian.map(({x,t,chgToday}) => `<tr class="row" data-code="${esc(x.c)}" data-name="${esc(x.n)}">
+    <td><div class="yd-name">${esc(x.n)}</div><div class="yd-sub">${esc(x.c)} · ${esc(x.hybk || "—")}</div></td>
+    <td><span class="lianban">${lbLabel(x.lbc)}</span></td>
+    <td class="num">${chg(chgToday)}</td>
+    <td>${t ? `<span class="lianban">晋级${lbLabel(t.lbc)}</span>` : '<span class="lb-broken">断板</span>'}</td>
+    <td class="num money">${t ? lbTime(t.fbt) : "—"}</td>
+    <td class="num money">${t && t.fund ? yi(+t.fund) : "—"}</td>
+    <td class="num money">${t ? (t.zbc||0) : "—"}</td></tr>`).join("");
+  html += ydSection(5, `昨日连板今日表现（昨日2板+共${prevPool.filter(x=>(x.lbc||1)>=2).length}只）`, prevLian.length,
+    '<th>股票名称</th><th>昨日连板</th><th class="num">今日涨幅</th><th>今日状态</th><th class="num">首次封板</th><th class="num">封单金额</th><th class="num">炸板次数</th>', prevRows);
+
+  // 今日炸板
+  if (zb === null) {
+    html += `<section class="card yd-sec yd"><div class="yd-head" style="background:${PALETTE[8][0]};color:${PALETTE[8][1]}">今日炸板</div><div class="empty">炸板池接口没返回数据，这一栏暂时做不了，不拿别的数凑。</div></section>`;
+  } else {
+    const zbRows = zb.filter(lbMatch).sort((a,b)=>(a.fbt||999999)-(b.fbt||999999)).map(x => lbRow(x)).join("");
+    html += ydSection(8, "今日炸板（涨停后打开未回封）", zb.length, LB_HEAD, zbRows);
+  }
+
+  html += `<div class="comp-note">口径：涨停池/炸板池来自东财公开接口，晋级率 = 昨日涨停股今日仍在涨停池的比例，按昨日连板高度拆分；昨日连板今日涨幅为实时行情快照，盘中会变。封单金额、首次/最后封板、炸板次数、换手率、流通市值为涨停池字段。题材概念、龙虎榜席位、历史晋级率曲线接口没有，未做。双击股票名称联动（桌面版支持），网页版不跳转。</div>`;
+  $("lbBody").innerHTML = html;
+  document.querySelectorAll("#lianbanPage tr.row").forEach(tr =>
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
+  enhanceSort($("lianbanPage"));
+}
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
   $("tabLonghu").className = tab === "longhu" ? "on" : "";
   $("tabYidong").className = tab === "yidong" ? "on" : "";
+  $("tabLianban").className = tab === "lianban" ? "on" : "";
   $("hotPage").className = tab === "hot" ? "" : "hidden";
   $("longhuPage").className = tab === "longhu" ? "" : "hidden";
   $("yidongPage").className = tab === "yidong" ? "" : "hidden";
+  $("lianbanPage").className = tab === "lianban" ? "" : "hidden";
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
   if (tab === "yidong") loadYidong(false);
+  if (tab === "lianban") loadLianban(false);
 }
 $("tabHot").onclick = () => showTab("hot");
 $("tabLonghu").onclick = () => showTab("longhu");
 $("tabYidong").onclick = () => showTab("yidong");
+$("tabLianban").onclick = () => showTab("lianban");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
 $("lhLatest").onclick = () => loadLonghu("");
 
@@ -1167,12 +1331,14 @@ $("refreshBtn").onclick = () => {
     loadLonghu($("lhDate").value || "", true);
   } else if (currentTab === "yidong") {
     loadYidong(true).then(() => toast("已刷新"));
+  } else if (currentTab === "lianban") {
+    loadLianban(true).then(() => toast("已刷新"));
   } else {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
@@ -1261,20 +1427,21 @@ function wrapKeepScroll(name, pageId){
 wrapKeepScroll("render", "hotPage");
 wrapKeepScroll("renderLonghu", "longhuPage");
 wrapKeepScroll("renderYidong", "yidongPage");
+wrapKeepScroll("renderLianban", "lianbanPage");
 // 用户正在滑动时本轮自动刷新跳过，不打断手势
 let lastInteract = 0;
 document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {capture:true, passive:true});
 document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
 function autoTick(){
   if (Date.now() - lastInteract < 4000) return;
-  refresh(false); if (currentTab === "yidong") loadYidong(true);
+  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true);
 }
 
 refresh(false);
 let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); timer = setInterval(autoTick, 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); timer = setInterval(autoTick, 30000); }
 });
 </script>
 </body>

@@ -49,11 +49,42 @@ export default {
       return proxy(request, ctx, {
         upstream: "https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
         referer: "https://quote.eastmoney.com/",
-        cacheSeconds: isHistory ? 7 * 24 * 3600 : 3600,
-        staleSeconds: 3600,
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
+        staleSeconds: isHistory ? 3600 : 120,
         cachePath: "/api/ztpool?date=" + date,
         check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "涨停池没返回数据",
         skipCache: (data) => !data.data.pool.length,
+      });
+    }
+    if (url.pathname === "/api/zbpool") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const date = url.searchParams.get("date") || "";
+      if (!isValidDate(date)) return json({ error: "日期格式不对，要 2026-12-22 这样" }, 400);
+      const isHistory = date < shanghaiToday();
+      return proxy(request, ctx, {
+        upstream: "https://push2ex.eastmoney.com/getTopicZBPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
+        referer: "https://quote.eastmoney.com/",
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
+        staleSeconds: isHistory ? 3600 : 120,
+        cachePath: "/api/zbpool?date=" + date,
+        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "炸板池没返回数据",
+        skipCache: (data) => !data.data.pool.length,
+      });
+    }
+    if (url.pathname === "/api/quotes") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const codes = (url.searchParams.get("codes") || "").split(",").filter(Boolean);
+      if (!codes.length || codes.length > 200 || codes.some(c => !/^\d{6}$/.test(c)))
+        return json({ error: "codes 要逗号分隔的6位代码，最多200个" }, 400);
+      const secids = codes.map(c => (/^[69]/.test(c) ? "1." : "0.") + c).join(",");
+      return proxy(request, ctx, {
+        upstream: "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f12,f14&secids=" + secids,
+        referer: "https://quote.eastmoney.com/",
+        cacheSeconds: 60,
+        staleSeconds: 120,
+        cachePath: "/api/quotes?codes=" + codes.slice().sort().join(","),
+        check: (data) => data && data.data && Array.isArray(data.data.diff) ? null : "行情没返回数据",
+        skipCache: (data) => !data.data.diff.length,
       });
     }
     if (url.pathname === "/api/yidong") {
