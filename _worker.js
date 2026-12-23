@@ -295,14 +295,18 @@ async function handleTidui(request, ctx, date) {
   const ddUrl = "http://wzslinker.top/companys/api-proxy.php?type=ext&endpoint=ths_drawdown_stocks" +
     "&cate=limit_up&sort_field=max_drawdown&sort_dir=asc&page=1&size=200&date=" + cur;
   const [poolJ, contJ, cbbJ, openJ, ddJ] = await Promise.all([
-    getJson(B + "limit_up_pool?page=1&limit=300&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(e => ({ __err: e })),
+    getJson(B + "limit_up_pool?page=1&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(e => ({ __err: e })),
     getJson(B + "continuous_limit_up?filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
     getJson(B + "limit_up?page=1&limit=200&field=" + CBB_F + "&filter=HS,GEM2STAR&order_field=199112&order_type=0&date=" + dParam).catch(() => null),
     getJson(B + "open_limit_pool?page=1&limit=50&field=" + OPEN_F + "&filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
     getJson(ddUrl, { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "http://wzslinker.top/" }).catch(() => null),
   ]);
   if (poolJ && poolJ.__err) return json({ error: "连板梯队数据源连接失败：" + (poolJ.__err.message || poolJ.__err) }, 502);
-  const pool = poolJ && poolJ.data && Array.isArray(poolJ.data.info) ? poolJ.data.info : null;
+  let pool = poolJ && poolJ.data && Array.isArray(poolJ.data.info) ? poolJ.data.info : null;
+  if (pool && poolJ.data.page && Number(poolJ.data.page.total) > pool.length) {
+    const p2 = await getJson(B + "limit_up_pool?page=2&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(() => null);
+    if (p2 && p2.data && Array.isArray(p2.data.info)) pool = pool.concat(p2.data.info);
+  }
   if (!pool) return json({ error: "连板梯队数据源没返回数据" + (poolJ && poolJ.status_msg ? "：" + poolJ.status_msg : "") }, 502);
   const heightOf = {};
   let maxH = 0;
