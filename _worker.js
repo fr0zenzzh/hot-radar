@@ -142,6 +142,10 @@ export default {
       if (end && !/^\d{4}$/.test(end)) return json({ error: "end 要 1120 这样的四位时间" }, 400);
       return handlePlates(request, ctx, end);
     }
+    if (url.pathname === "/api/kuaixun") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      return handleKuaixun(request, ctx);
+    }
     if (url.pathname === "/api/plate-members") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       const plate = url.searchParams.get("plate") || "";
@@ -153,6 +157,86 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// 7×24快讯：六家免登录公开快讯接口服务端聚合，边缘缓存45秒。
+// 科创板日报/时报快讯/上证快讯/中证快讯/选股宝/界面网/e公司暂无可用公开接口，前端标注暂无数据。
+function kxText(v){
+  return String(v ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+}
+function kxSplit(title, body){
+  title = kxText(title); body = kxText(body);
+  const m = body.match(/^【([^】]{2,80})】\s*(.*)$/);
+  if (m) { if (!title) title = m[1]; body = m[2] || body; }
+  if (title && body.startsWith(title)) body = body.slice(title.length).replace(/^[：:，,。\s]+/, "");
+  if (!title) title = body.slice(0, 60);
+  return { title, body };
+}
+async function kxFetch(url, referer){
+  const r = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*",
+      ...(referer ? { Referer: referer } : {}) },
+    signal: AbortSignal.timeout(7000),
+    cf: { cacheTtl: 45, cacheEverything: true },
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+async function kxCls(){
+  // 财联社公开签名算法：参数排序后 sha1 再 md5（无写死密钥，现场计算）
+  const params = { app: "CailianpressWeb", last_time: "", os: "web", refresh_type: "1", rn: "30", sv: "8.4.6" };
+  const qs = Object.keys(params).sort().map(k => k + "=" + params[k]).join("&");
+  const sha = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(qs));
+  const shaHex = [...new Uint8Array(sha)].map(b => b.toString(16).padStart(2, "0")).join("");
+  const md5 = await crypto.subtle.digest("MD5", new TextEncoder().encode(shaHex));
+  const sign = [...new Uint8Array(md5)].map(b => b.toString(16).padStart(2, "0")).join("");
+  const j = await kxFetch("https://www.cls.cn/v1/roll/get_roll_list?" + qs + "&sign=" + sign, "https://www.cls.cn/telegraph");
+  const list = j && j.data && j.data.roll_data;
+  if (!Array.isArray(list) || !list.length) throw new Error("财联社返回空");
+  return list.map(it => ({ id: "cls-" + it.id, source: "财联社", time: Number(it.ctime) || 0,
+    ...kxSplit(it.title, it.content || it.brief) }));
+}
+async function handleKuaixun(request, ctx){
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/kuaixun", request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const jobs = [
+    ["财联社", kxCls()],
+    ["东方财富", kxFetch("https://np-listapi.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=30&req_trace=" + Date.now(), "https://kuaixun.eastmoney.com/")
+      .then(j => (j.data.fastNewsList || []).map(it => ({ id: "em-" + it.code, source: "东方财富",
+        time: Math.floor(Date.parse(String(it.showTime).replace(" ", "T") + "+08:00") / 1000) || 0,
+        ...kxSplit(it.title, it.summary) })))],
+    ["新浪财经", kxFetch("https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=30&zhibo_id=152&tag_id=0&dire=f&dpc=1", "https://finance.sina.com.cn/7x24/")
+      .then(j => (j.result.data.feed.list || []).map(it => ({ id: "sina-" + it.id, source: "新浪财经",
+        time: Math.floor(Date.parse(String(it.create_time).replace(" ", "T") + "+08:00") / 1000) || 0,
+        ...kxSplit("", it.rich_text) })))],
+    ["同花顺", kxFetch("https://news.10jqka.com.cn/tapp/news/push/stock/?page=1&tag=&track=website&pagesize=30", "https://news.10jqka.com.cn/")
+      .then(j => (j.data.list || []).map(it => ({ id: "ths-" + it.id, source: "同花顺",
+        time: Number(it.ctime) || 0, ...kxSplit(it.title, it.digest) })))],
+    ["华尔街见闻", kxFetch("https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=30", "https://wallstreetcn.com/live/global")
+      .then(j => (j.data.items || []).map(it => ({ id: "wscn-" + it.id, source: "华尔街见闻",
+        time: Number(it.display_time) || 0, ...kxSplit(it.title, it.content_text) })))],
+    ["格隆汇", kxFetch("https://www.gelonghui.com/api/live-channels/all/lives/v3?count=30", "https://www.gelonghui.com/live")
+      .then(j => (j.result || []).map(it => ({ id: "glh-" + it.id, source: "格隆汇",
+        time: Number(it.createTime) || 0, ...kxSplit(it.title, it.content) })))],
+  ];
+  const settled = await Promise.allSettled(jobs.map(j => j[1]));
+  const items = [], sources = [];
+  settled.forEach((r, i) => {
+    const ok = r.status === "fulfilled" && Array.isArray(r.value) && r.value.length > 0;
+    sources.push({ name: jobs[i][0], ok, count: ok ? r.value.length : 0 });
+    if (ok) items.push(...r.value.filter(x => x.title || x.body));
+  });
+  if (!items.length) return json({ error: "快讯数据源都没返回，稍后重试", sources }, 502);
+  items.sort((a, b) => b.time - a.time);
+  const resp = json({ items: items.slice(0, 160), sources,
+    updated: new Date().toISOString() });
+  resp.headers.set("Cache-Control", "public, max-age=45, s-maxage=45, stale-while-revalidate=60");
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
 
 // 板块资金流向：开盘啦板块排行 + 成分股（接口认 App UA，浏览器改不了 UA，靠这里转发）
 // 排行 Index 是偏移量不是页码，按 0/60/120/180/240 并行抓全 244 个；

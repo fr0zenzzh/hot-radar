@@ -329,6 +329,37 @@
   @media (max-width:1024px){ .bk-layout{grid-template-columns:1fr} .bk-list{max-height:340px;min-height:0} #bkChart{height:330px} }
   @media (max-width:640px){ #bkChart{height:300px} .bk-table{min-width:860px} }
 
+
+  /* 7×24快讯（按截图结构，雷达浅色风格） */
+  .kx-topbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fff; border-radius:14px; padding:12px 16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); border-top:4px solid #f5820b; }
+  .kx-topbar .t { font-size:19px; font-weight:900; color:#3a3a3c; }
+  .kx-topbar .t::before{content:"";display:inline-block;width:4px;height:18px;border-radius:2px;background:#f5820b;margin-right:8px;vertical-align:-2px}
+  .kx-pill { font-size:12px; color:#6e6e73; background:#f7f7fa; border:1px solid rgba(60,60,67,.10); border-radius:999px; padding:4px 11px; font-variant-numeric:tabular-nums; }
+  .kx-voice { height:30px; padding:0 13px; font-size:13px; border:2px solid transparent; }
+  .kx-voice.on { background:#fff7ed; color:#9a3412; border-color:#f5820b; }
+  .kx-bg { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#3a3a3c; cursor:pointer; }
+  .kx-bg input, .kx-src input { width:16px; height:16px; accent-color:#f5820b; cursor:pointer; }
+  .kx-wait { font-size:12px; color:#6e6e73; }
+  .kx-wait.new { color:#c2410c; font-weight:800; }
+  .kx-refresh { margin-left:auto; height:30px; padding:0 14px; font-size:13px; }
+  .kx-card { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
+  .kx-card-head { display:flex; align-items:center; gap:10px; padding:13px 16px 4px; flex-wrap:wrap; }
+  .kx-card-head .t { font-size:16px; font-weight:800; color:#3a3a3c; }
+  .kx-card-head .t::before{content:"";display:inline-block;width:4px;height:16px;border-radius:2px;background:#f5820b;margin-right:8px;vertical-align:-2px}
+  .kx-count { margin-left:auto; font-size:12px; color:#6e6e73; background:#f7f7fa; border-radius:999px; padding:3px 11px; font-variant-numeric:tabular-nums; }
+  .kx-srcs { display:flex; flex-wrap:wrap; gap:7px 16px; padding:8px 16px 12px; border-bottom:1px solid rgba(60,60,67,.10); }
+  .kx-src { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:#3a3a3c; cursor:pointer; }
+  .kx-src.off { color:#aeaeb2; cursor:not-allowed; }
+  .kx-src .na { font-size:11px; }
+  .kx-list { max-height:calc(100vh - 330px); min-height:320px; overflow-y:auto; }
+  .kx-item { display:grid; grid-template-columns:74px 1fr; gap:12px; padding:13px 16px; border-bottom:1px solid rgba(60,60,67,.08); }
+  .kx-item.fresh { background:#fff7ed; }
+  .kx-time { font-size:13px; color:#6e6e73; font-variant-numeric:tabular-nums; padding-top:2px; }
+  .kx-title { font-size:15px; font-weight:800; color:#1c1c1e; line-height:1.5; }
+  .kx-body { font-size:13px; color:#48484a; line-height:1.65; margin-top:3px; }
+  .kx-tag { display:inline-block; margin-top:7px; padding:1px 9px; border-radius:6px; font-size:11px; font-weight:700; background:#fff1e6; color:#c2410c; border:1px solid #fed7aa; }
+  @media (max-width:640px){ .kx-list{max-height:none} .kx-item{grid-template-columns:62px 1fr;gap:8px;padding:11px 12px} .kx-refresh{margin-left:0} }
+
   /* 综合人气榜 */
   .comp-head { flex-wrap:wrap; }
   .comp-limits { margin-left:auto; display:flex; gap:6px; }
@@ -450,6 +481,7 @@
     <button id="tabZuori">昨日涨停</button>
     <button id="tabQingxu">大盘情绪</button>
     <button id="tabBankuan">板块资金流向</button>
+    <button id="tabKuaixun">7×24快讯</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -511,7 +543,10 @@
 <div id="bankuanPage" class="hidden">
   <div id="bkBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪与板块资金流向每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="kuaixunPage" class="hidden">
+  <div id="kxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script src="/echarts.min.js"></script>
@@ -1968,6 +2003,104 @@ function drawBkChart(){
 }
 window.addEventListener("resize", () => { if (bkChartInst) bkChartInst.resize(); });
 
+// ---- 7×24快讯（按截图结构自己实现：多源聚合 + 来源勾选 + 语音播报）----
+const KX_SOURCES = ["科创板日报","时报快讯","东方财富","上证快讯","中证快讯","选股宝","同花顺","财联社","新浪财经","界面网","e公司","华尔街见闻","格隆汇"];
+const KX_LIVE = ["东方财富","同花顺","财联社","新浪财经","华尔街见闻","格隆汇"];
+let KX = null, kxLoading = false, kxVoice = false, kxBg = false, kxSeen = new Set(), kxFresh = new Set(), kxNewCount = 0;
+const kxChecked = new Set(KX_LIVE);
+function kxClock(ts){
+  if (!ts) return "--:--:--";
+  return new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour12:false, timeZone:"Asia/Shanghai" });
+}
+async function loadKuaixun(force){
+  if (kxLoading) return;
+  if (KX && !force) { renderKuaixun(); return; }
+  kxLoading = true;
+  try {
+    const j = await fetchJSON("/api/kuaixun");
+    const items = j.items || [];
+    const first = !KX;
+    const fresh = first ? [] : items.filter(it => !kxSeen.has(it.id));
+    items.forEach(it => kxSeen.add(it.id));
+    kxFresh = new Set(fresh.map(it => it.id));
+    kxNewCount = fresh.length;
+    KX = { items, sources: j.sources || [],
+      updated: new Date().toLocaleTimeString("zh-CN", { hour12:false }), error: "" };
+    renderKuaixun();
+    if (fresh.length) kxSpeak(fresh);
+  } catch (e) {
+    if (KX) { KX.error = e.message || String(e); renderKuaixun(); }
+    else $("kxBody").innerHTML = `<div class="card"><div class="empty">7×24快讯加载失败：${esc(e.message || e)}，稍后点刷新重试。</div></div>`;
+  } finally { kxLoading = false; }
+}
+function kxSpeak(fresh){
+  if (!kxVoice || !("speechSynthesis" in window)) return;
+  // 后台播报没勾时，切走页签或页面隐藏就不读
+  if (!kxBg && (currentTab !== "kuaixun" || document.hidden)) return;
+  const list = fresh.filter(it => kxChecked.has(it.source)).slice(0, 5).reverse();
+  list.forEach(it => {
+    const u = new SpeechSynthesisUtterance(it.title || it.body);
+    u.lang = "zh-CN"; u.rate = 1.05;
+    speechSynthesis.speak(u);
+  });
+}
+function renderKuaixun(){
+  if (!KX) return;
+  const listEl = document.querySelector("#kxBody .kx-list");
+  const scroll = listEl ? listEl.scrollTop : 0;
+  const shown = KX.items.filter(it => kxChecked.has(it.source)
+    && (!query || it.title.includes(query) || it.body.includes(query)));
+  const liveOk = new Set(KX.sources.filter(s => s.ok).map(s => s.name));
+  const srcHtml = KX_SOURCES.map(name => {
+    const live = KX_LIVE.includes(name);
+    const down = live && KX.sources.length && !liveOk.has(name);
+    return `<label class="kx-src${live ? "" : " off"}">
+      <input type="checkbox" data-kxsrc="${name}" ${kxChecked.has(name) ? "checked" : ""} ${live ? "" : "disabled"}>
+      ${name}${live ? (down ? '<span class="na">（本轮没返回）</span>' : "") : '<span class="na">（暂无数据）</span>'}</label>`;
+  }).join("");
+  const itemsHtml = shown.length ? shown.map(it => `
+    <div class="kx-item${kxFresh.has(it.id) ? " fresh" : ""}">
+      <div class="kx-time">${kxClock(it.time)}</div>
+      <div><div class="kx-title">${esc(it.title)}</div>
+      ${it.body && it.body !== it.title ? `<div class="kx-body">${esc(it.body)}</div>` : ""}
+      <span class="kx-tag">${esc(it.source)}</span></div>
+    </div>`).join("")
+    : `<div class="empty">勾选的来源暂时没有快讯。</div>`;
+  $("kxBody").innerHTML = `
+    <div class="kx-topbar">
+      <span class="t">7×24 快讯</span>
+      <span class="kx-pill">更新 ${esc(KX.updated)}</span>
+      <button class="kx-voice${kxVoice ? " on" : ""}" id="kxVoiceBtn">语音播报：${kxVoice ? "开" : "关"}</button>
+      <label class="kx-bg"><input type="checkbox" id="kxBgBox" ${kxBg ? "checked" : ""}>后台播报</label>
+      <span class="kx-wait${kxNewCount ? " new" : ""}">${KX.error ? "⚠ " + esc(KX.error) : (kxNewCount ? "新消息 " + kxNewCount + " 条" : "等待新消息…")}</span>
+      <button class="kx-refresh" id="kxRefresh">刷新</button>
+    </div>
+    <div class="kx-card">
+      <div class="kx-card-head"><span class="t">多源聚合 · 7×24 实时快讯</span>
+        <span class="kx-count">${shown.length} 条</span></div>
+      <div class="kx-srcs">${srcHtml}</div>
+      <div class="kx-list">${itemsHtml}</div>
+    </div>
+    <div class="comp-note">口径：已接通东方财富、同花顺、财联社、新浪财经、华尔街见闻、格隆汇六家免登录公开快讯，按时间倒序合并，同一消息多家都会出现；科创板日报、时报快讯、上证快讯、中证快讯、选股宝、界面网、e公司暂无可用公开接口，勾选保留并标注暂无数据。语音播报读新到标题，默认关，点开才读；后台播报勾上后切走页签也继续读（浏览器切后台可能限流）。</div>`;
+  const nl = document.querySelector("#kxBody .kx-list");
+  if (nl && scroll) nl.scrollTop = scroll;
+  $("kxRefresh").onclick = () => loadKuaixun(true);
+  $("kxVoiceBtn").onclick = () => {
+    kxVoice = !kxVoice;
+    if (!kxVoice && "speechSynthesis" in window) speechSynthesis.cancel();
+    if (kxVoice) toast("语音播报已开，新快讯会读标题");
+    renderKuaixun();
+  };
+  $("kxBgBox").onchange = e => { kxBg = e.target.checked; };
+  document.querySelectorAll("[data-kxsrc]").forEach(box =>
+    box.onchange = () => {
+      if (box.checked) kxChecked.add(box.dataset.kxsrc);
+      else kxChecked.delete(box.dataset.kxsrc);
+      renderKuaixun();
+    });
+}
+
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
@@ -1977,6 +2110,7 @@ function showTab(tab){
   $("tabZuori").className = tab === "zuori" ? "on" : "";
   $("tabQingxu").className = tab === "qingxu" ? "on" : "";
   $("tabBankuan").className = tab === "bankuan" ? "on" : "";
+  $("tabKuaixun").className = tab === "kuaixun" ? "on" : "";
   $("hotPage").className = tab === "hot" ? "" : "hidden";
   $("longhuPage").className = tab === "longhu" ? "" : "hidden";
   $("yidongPage").className = tab === "yidong" ? "" : "hidden";
@@ -1984,12 +2118,14 @@ function showTab(tab){
   $("zuoriPage").className = tab === "zuori" ? "" : "hidden";
   $("qingxuPage").className = tab === "qingxu" ? "" : "hidden";
   $("bankuanPage").className = tab === "bankuan" ? "" : "hidden";
+  $("kuaixunPage").className = tab === "kuaixun" ? "" : "hidden";
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
   if (tab === "yidong") loadYidong(false);
   if (tab === "lianban") loadLianban(false);
   if (tab === "zuori") loadZuori(false);
   if (tab === "qingxu") loadQingxu(false);
   if (tab === "bankuan") loadBankuan(false);
+  if (tab === "kuaixun") loadKuaixun(false);
 }
 $("tabHot").onclick = () => showTab("hot");
 $("tabLonghu").onclick = () => showTab("longhu");
@@ -1998,6 +2134,7 @@ $("tabLianban").onclick = () => showTab("lianban");
 $("tabZuori").onclick = () => showTab("zuori");
 $("tabQingxu").onclick = () => showTab("qingxu");
 $("tabBankuan").onclick = () => showTab("bankuan");
+$("tabKuaixun").onclick = () => showTab("kuaixun");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
 $("lhLatest").onclick = () => loadLonghu("");
 
@@ -2010,6 +2147,8 @@ $("refreshBtn").onclick = () => {
     loadQingxu(true).then(() => toast("已刷新"));
   } else if (currentTab === "bankuan") {
     loadBankuan(true).then(() => toast("已刷新"));
+  } else if (currentTab === "kuaixun") {
+    loadKuaixun(true).then(() => toast("已刷新"));
   } else if (currentTab === "zuori") {
     loadZuori(true).then(() => toast("已刷新"));
   } else if (currentTab === "lianban") {
@@ -2018,8 +2157,8 @@ $("refreshBtn").onclick = () => {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
@@ -2117,14 +2256,14 @@ document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {captu
 document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
 function autoTick(){
   if (Date.now() - lastInteract < 4000) return;
-  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true);
+  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); if (currentTab === "kuaixun" || (kxVoice && kxBg)) loadKuaixun(true);
 }
 
 refresh(false);
 let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); timer = setInterval(autoTick, 30000); }
+  if (document.hidden) { if (!(kxVoice && kxBg)) clearInterval(timer); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); if (currentTab === "kuaixun" || (kxVoice && kxBg)) loadKuaixun(true); timer = setInterval(autoTick, 30000); }
 });
 </script>
 </body>
