@@ -149,7 +149,7 @@ async function handleMarket(request, ctx) {
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9", Referer: "https://quote.eastmoney.com/" };
   const getJson = async (u) => {
-    const r = await fetch(u, { headers, cf: { cacheTtl: 60, cacheEverything: true } });
+    const r = await fetch(u, { headers, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
@@ -174,13 +174,10 @@ async function handleMarket(request, ctx) {
       }
       seen += diff.length;
     };
-    for (let pn = 1; pn <= 6; pn++) {
-      const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6");
-      const diff = j && j.data && j.data.diff;
-      if (!Array.isArray(diff) || !diff.length) break;
-      eat(diff);
-      if (diff.length < 1000) break;
-    }
+    const pages = await Promise.all([1,2,3,4,5,6].map(pn =>
+      getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6")
+        .then(j => (j && j.data && j.data.diff) || []).catch(() => [])));
+    for (const diff of pages) if (Array.isArray(diff) && diff.length) eat(diff);
     let bj = false;
     try {
       const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:81+s:2048&fields=f3,f6");
@@ -198,9 +195,10 @@ async function handleMarket(request, ctx) {
   // 分时量能：上证+深成指数分时成交额逐分钟累计，ndays=2 含上一交易日
   try {
     const byDay = {}; // date -> {time: amountSum}
-    for (const secid of ["1.000001", "0.399001"]) {
-      const j = await getJson("https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=" + secid +
-        "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=2&forcect=1");
+    const trendJs = await Promise.all(["1.000001", "0.399001"].map(secid =>
+      getJson("https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=" + secid +
+        "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=2&forcect=1").catch(() => null)));
+    for (const j of trendJs) {
       const trends = j && j.data && j.data.trends;
       if (!Array.isArray(trends)) continue;
       for (const line of trends) {
@@ -256,6 +254,20 @@ async function handleZtReason(request, ctx, date) {
   if (Array.isArray(info)) for (const it of info) {
     if (it && it.code) map[it.code] = { reason: it.reason_type || "", highDays: it.high_days || "", boardType: it.limit_up_type || "" };
   }
+  if (!Object.keys(map).length) {
+    // 涨停揭秘在云端常被挡，兜底同花顺热点题材归因（该日强势股 reason tags）
+    try {
+      const r2 = await fetch("https://zx.10jqka.com.cn/event/api/getharden/date/" + date + "/orderby/date/orderway/desc/charset/GBK/",
+        { headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*" }, signal: AbortSignal.timeout(9000) });
+      if (r2.ok) {
+        const j2 = await r2.json();
+        const rows = (j2 && j2.data) || [];
+        if (Array.isArray(rows)) for (const it of rows) {
+          if (it && it.code && it.reason) map[it.code] = { reason: it.reason, highDays: "", boardType: "" };
+        }
+      }
+    } catch (e) { /* 兜底也拿不到，页面标 — */ }
+  }
   const isHistory = date < shanghaiToday();
   const resp = new Response(JSON.stringify({ date, map }), {
     status: 200,
@@ -275,7 +287,7 @@ async function handleConcepts(request, ctx, codes) {
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "https://quote.eastmoney.com/" };
-  const noise = /^(HS300|CSI|上证|深证|创业板指|科创|融资融券|深股通|沪股通|转融券|标普|富时|MSCI|中证|国证|央企|国企改革$)/;
+  const noise = /^(HS300|CSI|上证|深证|创业板指|科创|融资融券|深股通|沪股通|转融券|标普|富时|MSCI|中证|国证|央企|昨日涨停|昨日触板|机构重仓|QFII重仓|社保重仓|基金重仓|预盈预增|预亏预减|高股息|低价股|小盘股|大盘股|百元股|破净股|摘帽|ST股|次新股|创业板综|深成500|深股通|沪股通)/;
   const map = {};
   await Promise.all(codes.map(async (code) => {
     try {
