@@ -641,6 +641,61 @@
   html[data-theme="dark"] .searchbox #themeBtn{background:#0a1120;border-color:rgba(148,163,184,.22)}
   html[data-theme="dark"] #themeBtn .ti{color:#94a0b5}
   html[data-theme="dark"] #themeBtn .ti-moon{color:#fff}
+
+  /* 涨停时间轴（情绪风向股子页签，2026-12-23 按拆解自写：左股池按行业分组 / 右时间轴倒序） */
+  .zt-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  @media (max-width:900px){.zt-cols{grid-template-columns:1fr}}
+  .zt-card{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.06);overflow:hidden}
+  .zt-card-head{display:flex;align-items:center;gap:7px;padding:12px 14px 9px;border-bottom:1px solid rgba(60,60,67,.10)}
+  .zt-card-head .n{font-size:15px;font-weight:900;color:#1c1c1e;white-space:nowrap}
+  .zt-card-head .m{font-size:12px;color:#59595f;white-space:normal}
+  .zt-scroll{overflow-y:auto;max-height:calc(100vh - 340px);min-height:200px;padding:10px 14px 14px}
+  @media (max-width:900px){.zt-scroll{max-height:none;min-height:0}}
+  .zt-plate{padding:8px 10px;border-radius:10px;margin-bottom:6px}
+  .zt-plate.hl{background:#fff1e6;box-shadow:inset 0 0 0 1px rgba(245,130,11,.45)}
+  .zt-plate-head{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .zt-plate-head .pn{font-size:14px;font-weight:900;color:#1c1c1e}
+  .zt-plate-head .pc{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#f5820b;color:#fff;font-size:12px;font-weight:800}
+  .zt-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .zt-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:#f7f7fa;border:1px solid rgba(60,60,67,.12);font-size:12.5px;cursor:pointer;color:#3a3a3c}
+  .zt-chip:hover{border-color:#f5820b}
+  .zt-chip .ct{color:#b45309;font-weight:800;font-variant-numeric:tabular-nums}
+  .zt-chip .cn{font-weight:800;color:#1c1c1e}
+  .zt-role{display:inline-block;padding:0 6px;border-radius:5px;font-size:11px;font-weight:800;border:1px solid;white-space:nowrap}
+  .zt-role.r0{background:#fee2e2;color:#b91c1c;border-color:#fecaca}
+  .zt-role.r1{background:#fef3c7;color:#92400e;border-color:#fde68a}
+  .zt-role.r2{background:#ffedd5;color:#9a3412;border-color:#fed7aa}
+  .zt-role.r3,.zt-role.r4{background:#f3f4f6;color:#4b5563;border-color:#e5e7eb}
+  .zt-zbc{display:inline-block;padding:0 6px;border-radius:5px;font-size:11px;font-weight:800;background:rgba(148,163,184,.16);color:#59595f;border:1px solid rgba(148,163,184,.35);white-space:nowrap}
+  .zt-item{display:flex;gap:12px;padding:9px 10px;border-radius:10px;border-bottom:1px solid rgba(60,60,67,.08);cursor:pointer}
+  .zt-item:last-child{border-bottom:none}
+  .zt-item:hover{background:rgba(245,130,11,.06)}
+  .zt-time{flex:none;width:52px;font-size:14px;font-weight:900;color:#b45309;font-variant-numeric:tabular-nums;padding-top:1px}
+  .zt-main{min-width:0;flex:1}
+  .zt-line1{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .zt-name{font-size:14.5px;font-weight:800;color:#1c1c1e}
+  .zt-plate-tag{display:inline-block;padding:0 7px;border-radius:6px;font-size:11px;font-weight:800;background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe;white-space:nowrap}
+  .zt-line2{font-size:12px;color:#59595f;margin-top:3px;line-height:1.6;font-variant-numeric:tabular-nums}
+  .zt-fund-in{color:#c81e1e;font-weight:800}
+  .zt-fund-out{color:#15803d;font-weight:800}
+  html[data-theme="dark"] .zt-card{background:#0e1526;border:1px solid rgba(148,163,184,.14);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+  html[data-theme="dark"] .zt-card-head{border-bottom-color:rgba(148,163,184,.14)}
+  html[data-theme="dark"] .zt-card-head .n,html[data-theme="dark"] .zt-plate-head .pn,html[data-theme="dark"] .zt-chip .cn,html[data-theme="dark"] .zt-name{color:#e6ebf5}
+  html[data-theme="dark"] .zt-card-head .m,html[data-theme="dark"] .zt-line2{color:#94a0b5}
+  html[data-theme="dark"] .zt-plate.hl{background:rgba(245,130,11,.10);box-shadow:inset 0 0 0 1px rgba(245,130,11,.45)}
+  html[data-theme="dark"] .zt-chip{background:#131d33;border-color:rgba(148,163,184,.18);color:#c3cbdb}
+  html[data-theme="dark"] .zt-chip .ct{color:#ffb066}
+  html[data-theme="dark"] .zt-time{color:#ffb066}
+  html[data-theme="dark"] .zt-item{border-bottom-color:rgba(148,163,184,.10)}
+  html[data-theme="dark"] .zt-item:hover{background:rgba(245,130,11,.08)}
+  html[data-theme="dark"] .zt-role.r0{background:rgba(225,29,72,.18);color:#fb8fab;border-color:rgba(225,29,72,.45)}
+  html[data-theme="dark"] .zt-role.r1{background:rgba(245,197,66,.16);color:#fcd34d;border-color:rgba(245,197,66,.45)}
+  html[data-theme="dark"] .zt-role.r2{background:rgba(245,130,11,.15);color:#ffb066;border-color:rgba(245,130,11,.45)}
+  html[data-theme="dark"] .zt-role.r3,html[data-theme="dark"] .zt-role.r4{background:rgba(148,163,184,.14);color:#c3cbdb;border-color:rgba(148,163,184,.25)}
+  html[data-theme="dark"] .zt-zbc{background:rgba(148,163,184,.14);color:#94a0b5;border-color:rgba(148,163,184,.25)}
+  html[data-theme="dark"] .zt-plate-tag{background:rgba(124,58,237,.22);color:#c4b5fd;border-color:rgba(124,58,237,.50)}
+  html[data-theme="dark"] .zt-fund-in{color:#fb7185}
+  html[data-theme="dark"] .zt-fund-out{color:#4ade80}
 </style>
 </head>
 <body>
@@ -724,7 +779,12 @@
   <div id="qxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
 <div id="fengxiangPage" class="hidden">
+  <div class="yd-subtabs" id="fxSubtabs">
+    <button data-fxsub="fx" class="on">情绪风向股</button>
+    <button data-fxsub="zt">涨停时间轴</button>
+  </div>
   <div id="fxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+  <div id="ztBody" class="hidden"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
 <div id="bankuanPage" class="hidden">
   <div id="bkBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
@@ -2336,7 +2396,7 @@ function fxInTrading(){
 function fxSchedule(){
   clearInterval(fxTimer);
   fxTimer = setInterval(() => {
-    if (currentTab !== "fengxiang" || document.hidden || !FX) return;
+    if (currentTab !== "fengxiang" || fxSub !== "fx" || document.hidden || !FX) return;
     if (FX.date !== FX.days[FX.days.length-1]) return; // 回看历史不自动刷
     if (!fxInTrading()) return;
     loadFengxiang(FX.date, true);
@@ -2462,6 +2522,152 @@ function renderFengxiang(){
   });
 }
 fxSchedule();
+
+// ---- 涨停时间轴（情绪风向股子页签；按拆解结构自写，避开原页缺陷）----
+// 数据：东财涨停池 /api/ztpool 为主（封单/首封/末封/炸板/行业均为真值），不用开盘啦备用源的错位字段；
+// 主力资金走本站 /api/quotes 的 f62（当日全天口径），拉不到就明说、不静默假装。
+let ZT = null, ztLoading = false, fxSub = "fx";
+const ZT_ROLES = ["龙头","中军","统领先锋","左先锋","右先锋"];
+function ztHM(v){
+  const t = String(v || 0).padStart(6, "0");
+  return (!v || t === "000000") ? "—" : t.slice(0,2) + ":" + t.slice(2,4);
+}
+function ztDateLabel(ds){
+  const dt = new Date(Date.UTC(+ds.slice(0,4), +ds.slice(5,7)-1, +ds.slice(8,10)));
+  return ds + " " + "周日周一周二周三周四周五周六".slice(dt.getUTCDay()*2, dt.getUTCDay()*2+2);
+}
+async function loadZtsjz(force){
+  if (ztLoading || (ZT && !force)) { if (ZT) renderZtsjz(); return; }
+  ztLoading = true;
+  if (!ZT) $("ztBody").innerHTML = '<div class="card"><div class="loading">正在拉涨停池…</div></div>';
+  try {
+    // 从今天往回找最近一个有涨停池的交易日：节假日/盘前自动回退上一交易日，页面显示实际日期
+    const d = new Date(new Date().toLocaleString("en-US", {timeZone:"Asia/Shanghai"}));
+    const todayStr = lbDateStr(d);
+    let found = null;
+    for (let i = 0; i < 10 && !found; i++) {
+      const ds = lbDateStr(d);
+      try {
+        const pool = await lbPool(ds);
+        if (pool.length) found = { date: ds, pool };
+      } catch(e) { /* 这一天没数据，继续往回找 */ }
+      d.setDate(d.getDate() - 1);
+    }
+    if (!found) throw new Error("近10天涨停池都没数据");
+    const stocks = found.pool.filter(x => x.c && x.n && x.zdp > -50);
+    // 主力资金（当日全天主力净额 f62）：失败不静默，页面标注没拉到
+    let fund = null;
+    try {
+      const codes = stocks.map(x => x.c);
+      const j = await fetchJSON("/api/quotes?codes=" + codes.join(","));
+      const diff = (j.data && j.data.diff) || [];
+      if (diff.length) { fund = {}; diff.forEach(q => { fund[q.f12] = q.f62; }); }
+    } catch(e) { fund = null; }
+    ZT = { date: found.date, isToday: found.date === todayStr, stocks, fund,
+      updated: new Date().toLocaleTimeString("zh-CN", { hour12:false, timeZone:"Asia/Shanghai" }), error: "" };
+    renderZtsjz();
+  } catch(e) {
+    if (ZT) { ZT.error = e.message || String(e); renderZtsjz(); }
+    else $("ztBody").innerHTML = `<div class="card"><div class="empty">涨停时间轴加载失败：${esc(e.message || e)}，稍后点刷新重试。</div></div>`;
+  } finally { ztLoading = false; }
+}
+function renderZtsjz(){
+  if (!ZT) return;
+  const match = x => !query || String(x.n).includes(query) || String(x.c).includes(query) || String(x.hybk || "").includes(query);
+  const all = ZT.stocks.filter(match);
+  // 角色标签：前端按「连板数高→首封早」在同行业内排序取前5贴的，仅供参考，不是数据源字段
+  const roleOf = {};
+  const byPlate = new Map();
+  ZT.stocks.forEach(x => {
+    const p = x.hybk || "其他";
+    if (!byPlate.has(p)) byPlate.set(p, []);
+    byPlate.get(p).push(x);
+  });
+  byPlate.forEach(list => {
+    list.slice().sort((a,b) => (b.lbc||0)-(a.lbc||0) || (a.fbt||999999)-(b.fbt||999999))
+      .slice(0,5).forEach((x,i) => { roleOf[x.c] = i; });
+  });
+  const roleHtml = x => roleOf[x.c] === undefined ? "" :
+    `<span class="zt-role r${roleOf[x.c]}" title="前端按连板/首封时间排序贴的参考标签">${ZT_ROLES[roleOf[x.c]]}</span>`;
+  const lbHtml = x => x.lbc > 1 ? `<span class="lianban">${x.lbc}板</span>` : "";
+  const zbcHtml = x => x.zbc > 0 ? `<span class="zt-zbc">炸板${x.zbc}次</span>` : "";
+  // 左：按行业板块分组（家数多→少，其他最后），组内按首封升序
+  const plates = [...byPlate.entries()]
+    .map(([p, list]) => [p, list.filter(match)])
+    .filter(([, list]) => list.length)
+    .sort((a,b) => (a[0]==="其他") - (b[0]==="其他") || b[1].length - a[1].length);
+  const left = plates.length ? plates.map(([p, list]) => `
+    <div class="zt-plate" data-ztplate="${esc(p)}">
+      <div class="zt-plate-head"><span class="pn">${esc(p)}</span><span class="pc">${list.length}</span></div>
+      <div class="zt-chips">${list.slice().sort((a,b) => (a.fbt||999999)-(b.fbt||999999)).map(x => `
+        <span class="zt-chip" data-ztcode="${esc(x.c)}" data-ztname="${esc(x.n)}" title="${esc(x.c)} 首封${ztHM(x.fbt)} 末封${ztHM(x.lbt)} 炸板${x.zbc||0}次">
+          <span class="ct">${ztHM(x.fbt)}</span><span class="cn">${esc(x.n)}</span>${roleHtml(x)}${lbHtml(x)}${zbcHtml(x)}
+        </span>`).join("")}</div>
+    </div>`).join("")
+    : `<div class="empty">${query ? "没有符合搜索的股票。" : "暂无涨停股。"}</div>`;
+  // 右：按末封时间倒序（晚→早），同分钟按秒排；首封/末封/炸板都展示
+  const right = all.length ? all.slice()
+    .sort((a,b) => (b.lbt||b.fbt||0) - (a.lbt||a.fbt||0) || (b.fbt||0) - (a.fbt||0))
+    .map(x => {
+      const days = x.zttj && x.zttj.days > 1 ? `${x.zttj.days}天${x.zttj.ct}板 · ` : (x.lbc > 1 ? `${x.lbc}连板 · ` : "");
+      const f = ZT.fund ? ZT.fund[x.c] : undefined;
+      const fundHtml = (f === undefined || f === null || !isFinite(f)) ? ""
+        : ` · <span class="${f >= 0 ? "zt-fund-in" : "zt-fund-out"}">主力${f >= 0 ? "净流入" : "净流出"} ${yi(Math.abs(f))}</span>`;
+      return `<div class="zt-item" data-ztitem="${esc(x.hybk || "其他")}">
+        <div class="zt-time">${ztHM(x.lbt || x.fbt)}</div>
+        <div class="zt-main">
+          <div class="zt-line1">${roleHtml(x)}<span class="zt-name" data-ztcode="${esc(x.c)}" data-ztname="${esc(x.n)}">${esc(x.n)}</span>${lbHtml(x)}${zbcHtml(x)}<span class="zt-plate-tag">${esc(x.hybk || "其他")}</span></div>
+          <div class="zt-line2">首封 ${ztHM(x.fbt)} · 末封 ${ztHM(x.lbt)} · 炸板 ${x.zbc||0} 次 · ${days}封单 ${x.fund ? yi(+x.fund) : "—"} · 涨幅 ${isFinite(+x.zdp) ? "+" + (+x.zdp).toFixed(2) + "%" : "—"} · 换手 ${isFinite(+x.hs) ? (+x.hs).toFixed(2) + "%" : "—"}${fundHtml}</div>
+        </div>
+      </div>`;
+    }).join("")
+    : `<div class="empty">${query ? "没有符合搜索的股票。" : "暂无涨停股。"}</div>`;
+  $("ztBody").innerHTML = `
+    <div class="fx-topbar">
+      <span class="t">涨停股池 + 时间轴</span>
+      <span class="fx-src">东财涨停池 · 行业口径</span>
+      <div class="fx-controls">
+        <span class="fx-date">${ztDateLabel(ZT.date)}${ZT.isToday ? "" : "（上一交易日）"}</span>
+        <button id="ztRefresh">刷新</button>
+        <span class="fx-status">${ZT.error ? `<span class="err">⚠ ${esc(ZT.error)}（显示上次数据）</span>`
+          : `更新 ${esc(ZT.updated)} · ${ZT.stocks.length}只`}</span>
+      </div>
+    </div>
+    <div class="zt-cols">
+      <div class="zt-card">
+        <div class="zt-card-head"><span class="n">涨停股池</span><span class="m">按行业分组 · 标签时间为首封</span></div>
+        <div class="zt-scroll" id="ztLeft">${left}</div>
+      </div>
+      <div class="zt-card">
+        <div class="zt-card-head"><span class="n">涨停时间轴</span><span class="m">按末封时间倒序 · 点条目定位左栏板块</span></div>
+        <div class="zt-scroll">${right}</div>
+      </div>
+    </div>
+    <div class="comp-note">口径：东财涨停池，板块为行业口径（不是概念）。左栏标签时间是首封，右栏按末封倒序，首封/末封/炸板次数/封单均为池内真值。龙头/中军/先锋是前端按同行业内连板数、首封时间排序贴的参考标签，不是数据源字段。主力净额为当日全天口径，不是封板那一刻的资金${ZT.fund ? "" : "；这次主力资金接口没拉到，所以没显示，不拿别的数顶替"}。节假日/盘前自动回退上一交易日并标注日期。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选两栏。</div>`;
+  $("ztRefresh").onclick = () => loadZtsjz(true);
+  document.querySelectorAll("#ztBody [data-ztcode]").forEach(el => {
+    el.onclick = e => { e.stopPropagation(); linkStock(el.dataset.ztcode, el.dataset.ztname); };
+  });
+  document.querySelectorAll("#ztBody [data-ztitem]").forEach(el => {
+    el.onclick = () => {
+      document.querySelectorAll("#ztBody .zt-plate.hl").forEach(p => p.classList.remove("hl"));
+      const plate = document.querySelector(`#ztBody .zt-plate[data-ztplate="${CSS.escape(el.dataset.ztitem)}"]`);
+      if (plate) { plate.classList.add("hl"); plate.scrollIntoView({ behavior:"smooth", block:"center" }); }
+    };
+  });
+}
+function showFxSub(sub){
+  fxSub = sub;
+  document.querySelectorAll("#fxSubtabs button").forEach(b =>
+    b.className = b.dataset.fxsub === sub ? "on" : "");
+  $("fxBody").className = sub === "fx" ? "" : "hidden";
+  $("ztBody").className = sub === "zt" ? "" : "hidden";
+  if (sub === "zt") loadZtsjz(false);
+  else loadFengxiang(FX ? FX.date : "", false);
+}
+document.querySelectorAll("#fxSubtabs button").forEach(b =>
+  b.onclick = () => showFxSub(b.dataset.fxsub));
+
 
 // ---- 连板梯队（按拆解口径自己实现：梯队分组 + 冲板/开板回封/大面）----
 let TD = null, tdLoading = false, tdTimer = null;
@@ -2617,7 +2823,7 @@ function showTab(tab){
   if (tab === "zuori") loadZuori(false);
   if (tab === "tidui") loadTidui(TD ? TD.date : "", false);
   if (tab === "qingxu") loadQingxu(false);
-  if (tab === "fengxiang") loadFengxiang(FX ? FX.date : "", false);
+  if (tab === "fengxiang") showFxSub(fxSub);
   if (tab === "bankuan") loadBankuan(false);
   if (tab === "kuaixun") loadKuaixun(false);
 }
@@ -2647,6 +2853,8 @@ $("refreshBtn").onclick = () => {
     loadYidong(true).then(() => toast("已刷新"));
   } else if (currentTab === "qingxu") {
     loadQingxu(true).then(() => toast("已刷新"));
+  } else if (currentTab === "fengxiang" && fxSub === "zt") {
+    loadZtsjz(true).then(() => toast("已刷新"));
   } else if (currentTab === "fengxiang") {
     loadFengxiang(FX ? FX.date : "", true).then(() => toast("已刷新"));
   } else if (currentTab === "bankuan") {
@@ -2663,8 +2871,8 @@ $("refreshBtn").onclick = () => {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); if (TD) renderTidui(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); if (TD) renderTidui(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); if (TD) renderTidui(); if (ZT) renderZtsjz(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); if (TD) renderTidui(); if (ZT) renderZtsjz(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
