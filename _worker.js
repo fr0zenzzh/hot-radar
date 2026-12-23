@@ -268,10 +268,13 @@ async function handleTidui(request, ctx, date) {
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
     Referer: "https://data.10jqka.com.cn/" };
-  const getJson = async (u, h) => {
+  const getJsonOnce = async (u, h) => {
     const r = await fetch(u, { headers: h || headers, signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
+  };
+  const getJson = async (u, h) => { // 上游偶发520，重试一次
+    try { return await getJsonOnce(u, h); } catch (e) { return getJsonOnce(u, h); }
   };
   const start = new Date(Date.now() - 45 * 86400000);
   const startStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
