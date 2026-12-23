@@ -1214,7 +1214,7 @@ function lbRow(x, extra){
   const zt = x.zttj && x.zttj.days ? `${x.zttj.days}天${x.zttj.ct}板` : "—";
   return `<tr class="row" data-code="${esc(x.c)}" data-name="${esc(x.n)}">
     <td><div class="yd-name">${esc(x.n)}</div><div class="yd-sub">${esc(x.c)} · ${esc(x.hybk || "—")}</div></td>
-    <td><span class="lianban${x.lbc<=1?" first":""}">${lbLabel(x.lbc||1)}</span>${extra||""}</td>
+    <td>${x.lbc ? `<span class="lianban${x.lbc<=1?" first":""}">${lbLabel(x.lbc)}</span>` : '<span class="lb-broken">炸板</span>'}${extra||""}</td>
     <td class="num">${chg(isFinite(+x.zdp) ? +x.zdp : NaN)}</td>
     <td class="num money">${lbTime(x.fbt)}</td>
     <td class="num money">${lbTime(x.lbt)}</td>
