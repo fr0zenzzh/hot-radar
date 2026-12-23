@@ -136,9 +136,131 @@ export default {
         skipCache: (data) => !data.List.length,
       });
     }
+    if (url.pathname === "/api/plates") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const end = url.searchParams.get("end") || "";
+      if (end && !/^\d{4}$/.test(end)) return json({ error: "end 要 1120 这样的四位时间" }, 400);
+      return handlePlates(request, ctx, end);
+    }
+    if (url.pathname === "/api/plate-members") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const plate = url.searchParams.get("plate") || "";
+      const end = url.searchParams.get("end") || "";
+      if (!/^8\d{5}$/.test(plate)) return json({ error: "plate 要 801046 这样的板块代码" }, 400);
+      if (!/^\d{4}$/.test(end)) return json({ error: "end 要带排行返回的 Max 时间" }, 400);
+      return handlePlateMembers(request, ctx, plate, end);
+    }
     return env.ASSETS.fetch(request);
   },
 };
+
+// 板块资金流向：开盘啦板块排行 + 成分股（接口认 App UA，浏览器改不了 UA，靠这里转发）
+// 排行 Index 是偏移量不是页码，按 0/60/120/180/240 并行抓全 244 个；
+// 带 RStart/REnd 可回溯当日累计净流入（实测确定性返回），趋势图用它逐时点取真数据，不编曲线。
+const KPL_UA = "longhuvip/6.2.1 (iPhone; iOS 17.0; Scale/3.00)";
+const KPL_BASE = "https://apphwhq.longhuvip.com/w1/api/index.php";
+async function kplJson(query) {
+  const r = await fetch(KPL_BASE + "?" + query, {
+    headers: { "User-Agent": KPL_UA, Accept: "application/json, text/plain, */*" },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw new Error("数据源返回 HTTP " + r.status);
+  return r.json();
+}
+function shanghaiHHMM() {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(new Date()).replace(":", "");
+}
+async function handlePlates(request, ctx, end) {
+  const today = shanghaiToday();
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/plates?d=" + today + "&end=" + end, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  let pages;
+  try {
+    pages = await Promise.all([0, 60, 120, 180, 240].map((idx) =>
+      kplJson("Order=1&a=RealRankingInfo&st=60&Type=1&c=ZhiShuRanking&PhoneOSNew=1&Index=" + idx +
+        "&ZSType=7" + (end ? "&RStart=0925&REnd=" + end : ""))));
+  } catch (e) {
+    return json({ error: "板块数据源连接失败：" + (e && e.message ? e.message : e) }, 502);
+  }
+  const seen = new Set();
+  const plates = [];
+  for (const p of pages) {
+    for (const r of (p && p.list) || []) {
+      if (!r || seen.has(r[0])) continue;
+      seen.add(r[0]);
+      plates.push({ code: String(r[0]), name: String(r[1] || ""), change: numOrNull(r[3]), net: numOrNull(r[6]) });
+    }
+  }
+  if (!plates.length) return json({ error: "板块数据源返回空数据" }, 502);
+  const first = pages[0] || {};
+  // 历史时点（比现在早 3 分钟以上）的累计值不会再变，长缓存；当前时点 60 秒
+  const isHistoryPoint = end && end < shanghaiHHMM() && minutesOf(shanghaiHHMM()) - minutesOf(end) >= 3;
+  const cacheSeconds = isHistoryPoint ? 6 * 3600 : 60;
+  const resp = new Response(JSON.stringify({
+    day: Array.isArray(first.Day) ? first.Day[0] : today,
+    max: first.Max || "",
+    time: first.Time || null,
+    count: first.Count || plates.length,
+    end: end || first.Max || "",
+    plates,
+  }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=120`,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
+async function handlePlateMembers(request, ctx, plate, end) {
+  const today = shanghaiToday();
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/plate-members?d=" + today + "&plate=" + plate + "&end=" + end, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  let d;
+  try {
+    d = await kplJson("Order=1&a=ZhiShuStockList_W8&st=1200&c=ZhiShuRanking&PhoneOSNew=1&RStart=0925&REnd=" +
+      end + "&old=1&apiv=w36&Type=6&PlateID=" + plate);
+  } catch (e) {
+    return json({ error: "成分股数据源连接失败：" + (e && e.message ? e.message : e) }, 502);
+  }
+  const list = (d && d.list) || [];
+  if (!list.length) return json({ error: "成分股数据源返回空数据（end 要用排行返回的 Max）" }, 502);
+  // 列映射实测：0代码 1名称 5最新价 6涨跌幅 8换手率 13主力净额 23连板 24地位 28封单额 30破板标记
+  const members = list.map((r) => ({
+    code: String(r[0] || ""), name: String(r[1] || ""),
+    price: numOrNull(r[5]), change: numOrNull(r[6]), turnover: numOrNull(r[8]),
+    net: numOrNull(r[13]), board: String(r[23] || ""), rank: String(r[24] || ""),
+    seal: numOrNull(r[28]), broken: String(r[30] || ""),
+  })).filter((m) => /^\d{6}$/.test(m.code));
+  const resp = new Response(JSON.stringify({
+    day: Array.isArray(d.Day) ? d.Day[0] : today,
+    max: d.Max || end, count: d.Count || members.length, members,
+  }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=120",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+  ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
+function numOrNull(v) {
+  const n = typeof v === "number" ? v : parseFloat(v);
+  return isFinite(n) ? n : null;
+}
+function minutesOf(hhmm) {
+  return parseInt(hhmm.slice(0, 2), 10) * 60 + parseInt(hhmm.slice(2), 10);
+}
 
 // 大盘情绪：同花顺市场成交额分时（无鉴权）+ 财联社市场情绪（无 sign 公开方式实测可通）
 // 边缘缓存 60 秒；某一路拿不到回 null，页面标注，不编数

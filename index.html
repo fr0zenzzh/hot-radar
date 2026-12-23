@@ -293,6 +293,42 @@
   .zz-detailrow td { background:#f7f7fa; white-space:normal; color:#3a3a3c; font-size:12px; line-height:1.8; }
   @media (max-width:640px){ .zz-controls{margin-left:0} .zz-table{min-width:1080px} }
 
+  /* 板块资金流向（按截图结构，雷达浅色风格） */
+  .bk-layout { display:grid; grid-template-columns:330px minmax(0,1fr); gap:12px; align-items:start; }
+  .bk-side { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
+  .bk-side-head { padding:13px 16px 10px; border-bottom:1px solid rgba(60,60,67,.10); }
+  .bk-side-head .t { font-size:16px; font-weight:800; color:#3a3a3c; }
+  .bk-side-head .t::before{content:"";display:inline-block;width:4px;height:16px;border-radius:2px;background:#f5820b;margin-right:8px;vertical-align:-2px}
+  .bk-refresh { float:right; height:28px; padding:0 12px; font-size:12px; }
+  .bk-tools { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:12px; color:#6e6e73; flex-wrap:wrap; }
+  .bk-tools button { height:28px; padding:0 11px; font-size:12px; border:2px solid transparent; }
+  .bk-tools button.on { background:#fff; color:#9a3412; border-color:#f5820b; }
+  .bk-tools .upd { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .bk-list { max-height:calc(100vh - 250px); min-height:300px; overflow-y:auto; padding:6px; }
+  .bk-row { display:flex; align-items:center; gap:8px; padding:7px 9px; border-radius:9px; cursor:pointer; font-variant-numeric:tabular-nums; }
+  .bk-row:hover { background:rgba(0,113,236,.06); }
+  .bk-row.cur { background:#fff1e6; box-shadow:inset 0 0 0 1px #fed7aa; }
+  .bk-row input { width:16px; height:16px; accent-color:#f5820b; cursor:pointer; flex:none; }
+  .bk-dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .bk-name { font-weight:700; color:#1c1c1e; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bk-chg { margin-left:auto; font-weight:600; white-space:nowrap; }
+  .bk-net { font-weight:800; white-space:nowrap; min-width:74px; text-align:right; }
+  .bk-right { display:grid; gap:12px; min-width:0; }
+  .bk-card { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
+  .bk-card-head { display:flex; align-items:baseline; gap:10px; padding:13px 16px 8px; flex-wrap:wrap; }
+  .bk-card-head .t { font-size:16px; font-weight:800; color:#3a3a3c; }
+  .bk-card-head .t::before{content:"";display:inline-block;width:4px;height:16px;border-radius:2px;background:#f5820b;margin-right:8px;vertical-align:-2px}
+  .bk-card-head .d { margin-left:auto; font-size:12px; color:#6e6e73; }
+  #bkChart { width:100%; height:380px; }
+  .bk-table { min-width:920px; width:100%; }
+  .bk-table th { background:#f7f7fa; padding:9px 10px 7px; white-space:nowrap; }
+  .bk-table td { padding:7px 10px; }
+  .bk-zt { display:inline-block; padding:0 6px; margin-left:6px; border-radius:5px; font-size:11px; font-weight:800; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; vertical-align:1px; }
+  .bk-rank { color:#d70015; font-weight:800; }
+  .bk-board { color:#b45309; font-weight:800; white-space:nowrap; }
+  @media (max-width:1024px){ .bk-layout{grid-template-columns:1fr} .bk-list{max-height:340px;min-height:0} #bkChart{height:330px} }
+  @media (max-width:640px){ #bkChart{height:300px} .bk-table{min-width:860px} }
+
   /* 综合人气榜 */
   .comp-head { flex-wrap:wrap; }
   .comp-limits { margin-left:auto; display:flex; gap:6px; }
@@ -413,6 +449,7 @@
     <button id="tabLianban">连板晋级</button>
     <button id="tabZuori">昨日涨停</button>
     <button id="tabQingxu">大盘情绪</button>
+    <button id="tabBankuan">板块资金流向</button>
   </div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="股票名或代码">
@@ -471,7 +508,10 @@
 <div id="qingxuPage" class="hidden">
   <div id="qxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停与大盘情绪每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div id="bankuanPage" class="hidden">
+  <div id="bkBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪与板块资金流向每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script src="/echarts.min.js"></script>
@@ -1676,6 +1716,258 @@ function drawQxChart(ths){
   });
   window.addEventListener("resize", () => { if (qxChartInst) qxChartInst.resize(); });
 }
+// ---- 板块资金流向（按截图结构自己实现：左板块列表 + 右上趋势 + 右下成分股）----
+// 数据开盘啦板块排行/成分股经本站转发。趋势线是逐时点累计净流入真数据（15分钟一档，
+// 排行接口带 RStart/REnd 回溯），不是原软件那种随机编造曲线。
+const BK_COLORS = ["#e11d48","#d97706","#7c3aed","#0d9488","#2563eb","#db2777",
+  "#65a30d","#ea580c","#0891b2","#9333ea","#ca8a04","#dc2626"];
+let BK = null, bkLoading = false, bkChartInst = null, bkMemberSeq = 0;
+const bkYi = v => (v === null || v === undefined || !isFinite(v)) ? "—"
+  : (v > 0 ? "+" : "") + (v / 1e8).toFixed(2) + "亿";
+const bkYiPlain = v => (v === null || v === undefined || !isFinite(v)) ? "—" : (v / 1e8).toFixed(2);
+function bkColor(code){
+  let h = 0; for (const c of String(code)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return BK_COLORS[h % BK_COLORS.length];
+}
+function bkTimes(maxHHMM){
+  const out = [];
+  const add = (h1, m1, h2, m2) => {
+    for (let t = h1 * 60 + m1; t <= h2 * 60 + m2; t += 15)
+      out.push(String(Math.floor(t / 60)).padStart(2, "0") + String(t % 60).padStart(2, "0"));
+  };
+  add(9, 30, 11, 30); add(13, 0, 15, 0);
+  const mx = maxHHMM || "1500";
+  const past = out.filter(t => t <= mx);
+  if (past.length && past[past.length - 1] < mx && mx <= "1500" && !(mx > "1130" && mx < "1300")) past.push(mx);
+  return past.length ? past : [out[0]];
+}
+async function loadBankuan(force){
+  if (bkLoading) return;
+  if (BK && !force) { renderBankuan(); return; }
+  bkLoading = true;
+  try {
+    const j = await fetchJSON("/api/plates");
+    const plates = (j.plates || []).slice();
+    if (!plates.length) throw new Error("板块数据为空");
+    if (!BK) {
+      const top = plates.slice().sort((a, b) => (b.net ?? -1e18) - (a.net ?? -1e18));
+      BK = { plates, day: j.day, max: j.max, count: j.count,
+        sortKey: "net", sortDir: -1,
+        checked: new Set(top.slice(0, 6).map(p => p.code)),
+        current: top[0] ? top[0].code : "",
+        members: [], memberCount: 0, memberPlate: "",
+        memSort: { key: "net", dir: -1 },
+        trend: new Map(), // "HHMM" -> Map(code -> net)
+        updated: "", error: "" };
+    } else {
+      BK.plates = plates; BK.day = j.day; BK.max = j.max; BK.count = j.count;
+    }
+    BK.updated = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    BK.error = "";
+    renderBankuan();
+    await Promise.all([bkLoadMembers(), bkLoadTrend()]);
+    renderBankuan();
+  } catch (e) {
+    if (BK) { BK.error = e.message || String(e); renderBankuan(); }
+    else $("bkBody").innerHTML = `<div class="card"><div class="empty">板块资金流向加载失败：${esc(e.message || e)}，稍后点立即刷新重试。</div></div>`;
+  } finally { bkLoading = false; }
+}
+async function bkLoadMembers(){
+  if (!BK || !BK.current || !BK.max) return;
+  const seq = ++bkMemberSeq, plate = BK.current;
+  try {
+    const j = await fetchJSON("/api/plate-members?plate=" + plate + "&end=" + BK.max);
+    if (seq !== bkMemberSeq) return; // 防连续点板块串台
+    BK.members = j.members || [];
+    BK.memberCount = j.count || BK.members.length;
+    BK.memberPlate = plate;
+  } catch (e) {
+    if (seq === bkMemberSeq) BK.error = "成分股加载失败：" + (e.message || e);
+  }
+}
+async function bkLoadTrend(){
+  if (!BK) return;
+  const times = bkTimes(BK.max).filter(t => !BK.trend.has(t));
+  // 逐时点取累计净流入；历史时点边缘长缓存，之后刷新只补新时点
+  for (let i = 0; i < times.length; i += 4) {
+    await Promise.all(times.slice(i, i + 4).map(async t => {
+      try {
+        const j = await fetchJSON("/api/plates?end=" + t);
+        BK.trend.set(t, new Map((j.plates || []).map(p => [p.code, p.net])));
+      } catch (e) { /* 单时点失败留空，不编数 */ }
+    }));
+    if (currentTab === "bankuan") drawBkChart();
+  }
+}
+function bkSortedPlates(){
+  const k = BK.sortKey, dir = BK.sortDir;
+  return BK.plates.slice().sort((a, b) => {
+    const va = a[k], vb = b[k];
+    if (va === null || va === undefined) return 1;
+    if (vb === null || vb === undefined) return -1;
+    return (va - vb) * dir;
+  });
+}
+function bkCurrentPlate(){ return BK.plates.find(p => p.code === BK.current) || null; }
+function renderBankuan(){
+  if (!BK) return;
+  const listEl = document.querySelector("#bkBody .bk-list");
+  const listScroll = listEl ? listEl.scrollTop : 0;
+  const wrapEl = document.querySelector("#bkBody .tablewrap");
+  const wrapScroll = wrapEl ? wrapEl.scrollLeft : 0;
+  const plates = bkSortedPlates().filter(p => !query || p.name.includes(query) || p.code.includes(query));
+  const cur = bkCurrentPlate();
+  const allChecked = BK.checked.size >= BK.plates.length;
+  const sortBtn = (key, label) =>
+    `<button data-bksort="${key}" class="${BK.sortKey === key ? "on" : ""}">${label} ${BK.sortKey === key ? (BK.sortDir < 0 ? "↓" : "↑") : "↕"}</button>`;
+  const left = `<div class="bk-side">
+    <div class="bk-side-head">
+      <span class="t">板块资金流向</span>
+      <button class="bk-refresh" id="bkRefresh">刷新</button>
+      <div class="bk-tools"><span>单位：亿元</span>${sortBtn("net", "净流入")}${sortBtn("change", "涨幅")}</div>
+      <div class="bk-tools">
+        <button id="bkAll">${allChecked ? "取消全选" : "全选"}</button>
+        <span>${BK.error ? "⚠ " + esc(BK.error) : "✅ 已更新"}</span>
+        <span class="upd">${esc(BK.updated)}</span>
+      </div>
+    </div>
+    <div class="bk-list">${plates.map(p => `
+      <div class="bk-row ${p.code === BK.current ? "cur" : ""}" data-plate="${esc(p.code)}">
+        <input type="checkbox" data-bkcheck="${esc(p.code)}" ${BK.checked.has(p.code) ? "checked" : ""}>
+        <span class="bk-dot" style="background:${bkColor(p.code)}"></span>
+        <span class="bk-name">${esc(p.name)}</span>
+        <span class="bk-chg">${chg(p.change)}</span>
+        <span class="bk-net ${p.net > 0 ? "up" : p.net < 0 ? "down" : "flat"}">${bkYi(p.net)}</span>
+      </div>`).join("") || '<div class="empty">没有匹配的板块</div>'}</div>
+  </div>`;
+  // 成分股表（默认主力净额降序，表头可排序；最多渲染前300只）
+  const ms = BK.memSort;
+  const members = BK.members.slice()
+    .filter(m => !query || m.name.includes(query) || m.code.includes(query))
+    .sort((a, b) => {
+      const va = a[ms.key], vb = b[ms.key];
+      if (va === null || va === undefined) return 1;
+      if (vb === null || vb === undefined) return -1;
+      return (va - vb) * ms.dir;
+    });
+  const shown = members.slice(0, 300);
+  const memHead = (key, label, num) =>
+    `<th class="${num ? "num" : ""} sortable" data-bkmem="${key}">${label}${ms.key === key ? `<span class="sarrow">${ms.dir < 0 ? "▼" : "▲"}</span>` : ""}</th>`;
+  const isZT = m => m.seal > 0 && m.broken !== "破板" && m.change !== null &&
+    m.change >= (/^(300|301|688)/.test(m.code) ? 19.9 : /ST/i.test(m.name) ? 4.9 : 9.9);
+  const sealFmt = v => (v === null || v === undefined || !v) ? "—"
+    : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + "亿" : Math.round(v / 1e4) + "万";
+  const right = `<div class="bk-right">
+    <div class="bk-card">
+      <div class="bk-card-head"><span class="t">板块实时涨跌趋势</span>
+        <span class="d">勾选左侧板块叠加对比 · 累计净流入（亿元）</span></div>
+      <div id="bkChart"></div>
+    </div>
+    <div class="bk-card">
+      <div class="bk-card-head"><span class="t">${esc(cur ? cur.name : "")} · 成分股</span>
+        <span class="d">共 ${BK.memberCount} 只${members.length > shown.length ? "，显示前 " + shown.length + " 只" : ""} · 双击股票名称联动（桌面版支持）</span></div>
+      <div class="tablewrap"><table class="bk-table">
+        <thead><tr><th>代码</th><th>名称</th><th>地位</th>${memHead("price", "最新价", 1)}${memHead("change", "涨跌幅", 1)}${memHead("turnover", "换手%", 1)}${memHead("seal", "封单额", 1)}${memHead("net", "主力净额", 1)}<th>连板</th></tr></thead>
+        <tbody>${shown.map(m => `<tr class="row" data-code="${esc(m.code)}" data-name="${esc(m.name)}">
+          <td class="code">${esc(m.code)}</td>
+          <td><span class="name">${esc(m.name)}</span>${isZT(m) ? '<span class="bk-zt">涨停</span>' : ""}</td>
+          <td>${m.rank ? `<span class="bk-rank">${esc(m.rank)}</span>` : '<span class="heat">-</span>'}</td>
+          <td class="num money">${m.price === null ? "—" : m.price.toFixed(2)}</td>
+          <td class="num">${chg(m.change)}</td>
+          <td class="num money" style="color:${m.turnover > 20 ? "#d70015" : m.turnover > 10 ? "#ea580c" : "#6e6e73"}">${m.turnover === null ? "—" : m.turnover.toFixed(2)}</td>
+          <td class="num money">${sealFmt(m.seal)}</td>
+          <td class="num money ${m.net > 0 ? "up" : m.net < 0 ? "down" : "flat"}">${bkYi(m.net)}</td>
+          <td>${m.board ? `<span class="bk-board">${esc(m.board)}</span>` : '<span class="heat">-</span>'}</td>
+        </tr>`).join("") || '<tr><td colspan="9"><div class="empty">成分股加载中或无数据</div></td></tr>'}</tbody>
+      </table></div>
+      <div class="comp-note">口径：板块与成分股来自开盘啦公开接口经本站转发缓存60秒，共 ${BK.count} 个板块全量展示。趋势线为逐时点（15分钟一档）累计主力净流入真数据；换手%为成分股换手率字段。成分股按主力净额排序最多显示前300只。网页版点股票不跳转不复制，双击联动仅桌面版。</div>
+    </div>
+  </div>`;
+  $("bkBody").innerHTML = `<div class="bk-layout">${left}${right}</div>`;
+  const nl = document.querySelector("#bkBody .bk-list");
+  if (nl && listScroll) nl.scrollTop = listScroll;
+  const nw = document.querySelector("#bkBody .tablewrap");
+  if (nw && wrapScroll) nw.scrollLeft = wrapScroll;
+  // 事件
+  $("bkRefresh").onclick = () => loadBankuan(true);
+  document.querySelectorAll("[data-bksort]").forEach(b => b.onclick = () => {
+    const k = b.dataset.bksort;
+    if (BK.sortKey === k) BK.sortDir = -BK.sortDir;
+    else { BK.sortKey = k; BK.sortDir = -1; }
+    renderBankuan();
+  });
+  $("bkAll").onclick = () => {
+    if (BK.checked.size >= BK.plates.length) BK.checked.clear();
+    else BK.plates.forEach(p => BK.checked.add(p.code));
+    renderBankuan();
+  };
+  document.querySelectorAll("[data-bkcheck]").forEach(cb => {
+    cb.onclick = e => e.stopPropagation();
+    cb.onchange = () => {
+      if (cb.checked) BK.checked.add(cb.dataset.bkcheck);
+      else BK.checked.delete(cb.dataset.bkcheck);
+      drawBkChart();
+      const allBtn = $("bkAll");
+      if (allBtn) allBtn.textContent = BK.checked.size >= BK.plates.length ? "取消全选" : "全选";
+    };
+  });
+  document.querySelectorAll("#bkBody .bk-row").forEach(row => row.onclick = async () => {
+    if (BK.current === row.dataset.plate) return;
+    BK.current = row.dataset.plate;
+    BK.members = []; BK.memberCount = 0;
+    renderBankuan();
+    await bkLoadMembers();
+    renderBankuan();
+  });
+  document.querySelectorAll("[data-bkmem]").forEach(th => th.onclick = () => {
+    const k = th.dataset.bkmem;
+    if (BK.memSort.key === k) BK.memSort.dir = -BK.memSort.dir;
+    else BK.memSort = { key: k, dir: -1 };
+    renderBankuan();
+  });
+  drawBkChart();
+}
+function drawBkChart(){
+  const el = $("bkChart");
+  if (!el || typeof echarts === "undefined" || !BK) return;
+  const times = bkTimes(BK.max);
+  const labels = times.map(t => t.slice(0, 2) + ":" + t.slice(2));
+  // 勾选太多时只画净流入绝对值最大的12条，免得糊成一团
+  let chosen = BK.plates.filter(p => BK.checked.has(p.code));
+  const capped = chosen.length > 12;
+  if (capped) chosen = chosen.slice().sort((a, b) => Math.abs(b.net || 0) - Math.abs(a.net || 0)).slice(0, 12);
+  const series = chosen.map(p => ({
+    name: p.name, type: "line", smooth: true, showSymbol: false,
+    lineStyle: { width: 2, color: bkColor(p.code) }, itemStyle: { color: bkColor(p.code) },
+    emphasis: { focus: "series" },
+    endLabel: { show: true, color: bkColor(p.code), fontWeight: 700, fontSize: 11,
+      formatter: () => p.name + " " + bkYi(p.net) },
+    labelLayout: { moveOverlap: "shiftY" },
+    data: times.map(t => {
+      const m = BK.trend.get(t);
+      if (!m) return null;
+      const v = m.get(p.code);
+      return (v === null || v === undefined) ? null : +(v / 1e8).toFixed(2);
+    }),
+  }));
+  if (bkChartInst) bkChartInst.dispose();
+  bkChartInst = echarts.init(el);
+  bkChartInst.setOption({
+    animation: false,
+    title: capped ? { text: "勾选超过12个，只画净流入绝对值最大的12条", right: 12, top: 2,
+      textStyle: { fontSize: 11, color: "#6e6e73", fontWeight: 500 } } : undefined,
+    grid: { left: 56, right: 150, top: 30, bottom: 34 },
+    tooltip: { trigger: "axis", valueFormatter: v => v === null ? "—" : v.toFixed(2) + "亿" },
+    xAxis: { type: "category", data: labels, boundaryGap: false,
+      axisLabel: { color: "#6e6e73", hideOverlap: true },
+      axisLine: { lineStyle: { color: "rgba(60,60,67,.25)" } } },
+    yAxis: { type: "value", axisLabel: { color: "#6e6e73", formatter: "{value}亿" },
+      splitLine: { lineStyle: { color: "rgba(60,60,67,.10)", type: "dashed" } } },
+    series,
+  });
+}
+window.addEventListener("resize", () => { if (bkChartInst) bkChartInst.resize(); });
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
@@ -1684,17 +1976,20 @@ function showTab(tab){
   $("tabLianban").className = tab === "lianban" ? "on" : "";
   $("tabZuori").className = tab === "zuori" ? "on" : "";
   $("tabQingxu").className = tab === "qingxu" ? "on" : "";
+  $("tabBankuan").className = tab === "bankuan" ? "on" : "";
   $("hotPage").className = tab === "hot" ? "" : "hidden";
   $("longhuPage").className = tab === "longhu" ? "" : "hidden";
   $("yidongPage").className = tab === "yidong" ? "" : "hidden";
   $("lianbanPage").className = tab === "lianban" ? "" : "hidden";
   $("zuoriPage").className = tab === "zuori" ? "" : "hidden";
   $("qingxuPage").className = tab === "qingxu" ? "" : "hidden";
+  $("bankuanPage").className = tab === "bankuan" ? "" : "hidden";
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
   if (tab === "yidong") loadYidong(false);
   if (tab === "lianban") loadLianban(false);
   if (tab === "zuori") loadZuori(false);
   if (tab === "qingxu") loadQingxu(false);
+  if (tab === "bankuan") loadBankuan(false);
 }
 $("tabHot").onclick = () => showTab("hot");
 $("tabLonghu").onclick = () => showTab("longhu");
@@ -1702,6 +1997,7 @@ $("tabYidong").onclick = () => showTab("yidong");
 $("tabLianban").onclick = () => showTab("lianban");
 $("tabZuori").onclick = () => showTab("zuori");
 $("tabQingxu").onclick = () => showTab("qingxu");
+$("tabBankuan").onclick = () => showTab("bankuan");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
 $("lhLatest").onclick = () => loadLonghu("");
 
@@ -1712,6 +2008,8 @@ $("refreshBtn").onclick = () => {
     loadYidong(true).then(() => toast("已刷新"));
   } else if (currentTab === "qingxu") {
     loadQingxu(true).then(() => toast("已刷新"));
+  } else if (currentTab === "bankuan") {
+    loadBankuan(true).then(() => toast("已刷新"));
   } else if (currentTab === "zuori") {
     loadZuori(true).then(() => toast("已刷新"));
   } else if (currentTab === "lianban") {
@@ -1720,8 +2018,8 @@ $("refreshBtn").onclick = () => {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
@@ -1819,14 +2117,14 @@ document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {captu
 document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
 function autoTick(){
   if (Date.now() - lastInteract < 4000) return;
-  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true);
+  refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true);
 }
 
 refresh(false);
 let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); timer = setInterval(autoTick, 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); timer = setInterval(autoTick, 30000); }
 });
 </script>
 </body>
