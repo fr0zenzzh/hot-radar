@@ -554,6 +554,16 @@
     .bk-row input,.kx-src input,.kx-bg input{width:20px;height:20px}
   }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+  /* 标题防遮挡（2026-12-23）：标题与 by 空闲弹性并排、互不重叠，标题区不被页签/搜索挤压 */
+  header.card > div:first-child{min-width:max-content;position:relative;z-index:1}
+  header h1{display:flex;align-items:baseline;gap:10px;white-space:nowrap;overflow:visible}
+  .title-main{display:inline-flex;align-items:baseline;flex:none}
+  .title-main .radar{transform:none}
+  .title-by{flex:none;margin-left:0;transform:rotate(-3deg);position:relative;z-index:2}
+  @media (max-width:640px){
+    header.card > div:first-child{min-width:0;width:100%}
+    header h1{gap:8px}
+  }
 </style>
 </head>
 <body>
