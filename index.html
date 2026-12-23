@@ -294,7 +294,7 @@
   .zz-detailrow td { background:#f7f7fa; white-space:normal; color:#3a3a3c; font-size:12px; line-height:1.8; }
   @media (max-width:640px){ .zz-controls{margin-left:0} .zz-table{min-width:1080px} }
 
-  /* 板块资金流向（按截图结构，雷达浅色风格） */
+  /* 板块资金（按截图结构，雷达浅色风格） */
   .bk-layout { display:grid; grid-template-columns:330px minmax(0,1fr); gap:12px; align-items:start; }
   .bk-side { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
   .bk-side-head { padding:13px 16px 10px; border-bottom:1px solid rgba(60,60,67,.10); }
@@ -652,14 +652,14 @@
   <div class="spacer"></div>
   <div class="tabs">
     <button id="tabHot" class="on">综合人气榜</button>
-    <button id="tabLonghu">龙虎榜</button>
-    <button id="tabYidong">异动提醒</button>
-    <button id="tabLianban">连板晋级</button>
-    <button id="tabZuori">昨日涨停</button>
-    <button id="tabTidui">连板梯队</button>
     <button id="tabQingxu">大盘情绪</button>
     <button id="tabFengxiang">情绪风向股</button>
-    <button id="tabBankuan">板块资金流向</button>
+    <button id="tabBankuan">板块资金</button>
+    <button id="tabTidui">连板梯队</button>
+    <button id="tabLianban">连板晋级</button>
+    <button id="tabZuori">昨日涨停</button>
+    <button id="tabLonghu">龙虎榜</button>
+    <button id="tabYidong">异动提醒</button>
     <button id="tabKuaixun">7×24快讯</button>
   </div>
   <div class="searchbox">
@@ -732,7 +732,7 @@
 <div id="kuaixunPage" class="hidden">
   <div id="kxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游30秒更新一次），连板梯队盘中3秒刷新（服务端10秒缓存），龙虎榜一天一更、不自动刷新</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游30秒更新一次），连板梯队盘中3秒刷新（服务端10秒缓存），龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script src="/echarts.min.js"></script>
@@ -1966,7 +1966,7 @@ function drawQxChart(ths){
   });
   window.addEventListener("resize", () => { if (qxChartInst) qxChartInst.resize(); });
 }
-// ---- 板块资金流向（按截图结构自己实现：左板块列表 + 右上趋势 + 右下成分股）----
+// ---- 板块资金（按截图结构自己实现：左板块列表 + 右上趋势 + 右下成分股）----
 // 数据开盘啦板块排行/成分股经本站转发。趋势线是逐时点累计净流入真数据（15分钟一档，
 // 排行接口带 RStart/REnd 回溯），不是原软件那种随机编造曲线。
 const BK_COLORS = ["#e11d48","#d97706","#7c3aed","#0d9488","#2563eb","#db2777",
@@ -2019,7 +2019,7 @@ async function loadBankuan(force){
     renderBankuan();
   } catch (e) {
     if (BK) { BK.error = e.message || String(e); renderBankuan(); }
-    else $("bkBody").innerHTML = `<div class="card"><div class="empty">板块资金流向加载失败：${esc(e.message || e)}，稍后点立即刷新重试。</div></div>`;
+    else $("bkBody").innerHTML = `<div class="card"><div class="empty">板块资金加载失败：${esc(e.message || e)}，稍后点立即刷新重试。</div></div>`;
   } finally { bkLoading = false; }
 }
 async function bkLoadMembers(){
@@ -2072,7 +2072,7 @@ function renderBankuan(){
     `<button data-bksort="${key}" class="${BK.sortKey === key ? "on" : ""}">${label} ${BK.sortKey === key ? (BK.sortDir < 0 ? "↓" : "↑") : "↕"}</button>`;
   const left = `<div class="bk-side">
     <div class="bk-side-head">
-      <span class="t">板块资金流向</span>
+      <span class="t">板块资金</span>
       <button class="bk-refresh" id="bkRefresh">刷新</button>
       <div class="bk-tools"><span>单位：亿元</span>${sortBtn("net", "净流入")}${sortBtn("change", "涨幅")}</div>
       <div class="bk-tools">
