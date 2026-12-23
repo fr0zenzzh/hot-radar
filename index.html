@@ -508,7 +508,7 @@
   .td-fund { color:#b45309; font-weight:700; }
   .td-card .fx-col-head .m { margin-left:auto; text-align:right; white-space:normal; }
   @media (max-width:760px){ .td-card .fx-scroll{max-height:none} .td-table{min-width:520px} }
-  /* 10 个页签三端布局：电脑标题/搜索一排 + 页签整排10等分；iPad 5×2等分；手机 4+3+3 */
+  /* 10 个页签三端布局：电脑标题/搜索一排 + 页签整排10等分；iPad 5×2等分；手机 5×2 等宽等高 */
   @media (min-width:1101px){
     header.card { display:grid; grid-template-columns:auto 1fr auto; align-items:center; row-gap:14px; }
     header.card > div:first-child { grid-row:1; grid-column:1; }
@@ -524,9 +524,8 @@
     .searchbox input[type=text] { flex:none; width:180px; }
   }
   @media (max-width:640px){
-    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(12,1fr); gap:4px; }
-    .tabs button { grid-column:span 3; min-width:0; height:40px; padding:0 1px; font-size:clamp(11px,3.4vw,14px); white-space:nowrap; }
-    .tabs button:nth-child(n+5) { grid-column:span 4; }
+    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-auto-rows:46px; gap:4px; }
+    .tabs button { grid-column:auto; min-width:0; width:100%; height:46px; padding:2px 1px; font-size:clamp(11px,3.2vw,13px); line-height:1.2; white-space:normal; word-break:break-all; display:flex; align-items:center; justify-content:center; text-align:center; }
   }
 </style>
 </head>
