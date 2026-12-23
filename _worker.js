@@ -142,6 +142,12 @@ export default {
       if (end && !/^\d{4}$/.test(end)) return json({ error: "end 要 1120 这样的四位时间" }, 400);
       return handlePlates(request, ctx, end);
     }
+    if (url.pathname === "/api/fengxiang") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const date = url.searchParams.get("date") || "";
+      if (date && !/^\d{8}$/.test(date)) return json({ error: "date 要 20261223 这样" }, 400);
+      return handleFengxiang(request, ctx, date);
+    }
     if (url.pathname === "/api/kuaixun") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       return handleKuaixun(request, ctx);
@@ -157,6 +163,80 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// 情绪风向股：同花顺情绪风向标 + 交易日历（均免登录公开 JSON，无写死凭据/sign）。
+// date 是观察交易日：高位/前期高位名单按前一收盘定，板块龙头/异动是当日盘中；
+// 未来交易日上游会给预生成名单，这里直接拒绝，避免误当当日数据。
+// 当日边缘缓存15秒（前端3秒刷新只读缓存，不高频打上游），历史日期缓存10分钟。
+const FX_CATS = ["高位股", "前期高位", "板块龙头", "异动股"];
+async function handleFengxiang(request, ctx, date) {
+  const today = shanghaiToday().replace(/-/g, "");
+  if (date && date > today) return json({ error: "不能看未来日期" }, 400);
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/fengxiang?date=" + (date || "latest") + "&d=" + today, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
+    Referer: "https://data.10jqka.com.cn/" };
+  const getJson = async (u) => {
+    const r = await fetch(u, { headers, signal: AbortSignal.timeout(9000) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  };
+  // 交易日历：往前约45天，升序，只保留不晚于今天的
+  const start = new Date(Date.now() - 45 * 86400000);
+  const startStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(start).replace(/-/g, "");
+  let days = [];
+  try {
+    const dj = await getJson("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/");
+    if (dj && Array.isArray(dj.data)) days = dj.data.filter(d => /^\d{8}$/.test(d) && d <= today);
+  } catch (e) { days = []; }
+  let cur = date;
+  if (!cur) {
+    if (!days.length) return json({ error: "交易日历暂时没返回" }, 502);
+    cur = days[days.length - 1];
+    // 今天是交易日但还没开盘（09:15前）先看上一交易日
+    if (cur === today && days.length > 1 && shanghaiHHMM() < "0915") cur = days[days.length - 2];
+  } else if (days.length && !days.includes(cur)) {
+    return json({ error: cur + " 不是交易日（或超出近45天可查范围）" }, 400);
+  }
+  let wj;
+  try {
+    wj = await getJson("https://data.10jqka.com.cn/mobileapi/hotspot_focus/market_state/v1/get_wind_vane_stock?date=" + cur);
+  } catch (e) {
+    return json({ error: "情绪风向股数据源连接失败：" + (e && e.message ? e.message : e) }, 502);
+  }
+  if (!wj || wj.status_code !== 0 || !wj.data || !Array.isArray(wj.data.tab_list)) {
+    return json({ error: "情绪风向股数据源没返回数据" + (wj && wj.status_msg ? "：" + wj.status_msg : "") }, 502);
+  }
+  // 按 tab_name 建字典，不靠数组下标（上游调序也不会串列）
+  const byName = {};
+  for (const t of wj.data.tab_list) if (t && t.tab_name) byName[t.tab_name] = t;
+  const tabs = FX_CATS.map((name) => {
+    const t = byName[name] || {};
+    const stocks = (Array.isArray(t.stock_list) ? t.stock_list : []).map((s) => ({
+      code: String(s.stock_code || ""), name: String(s.stock_name || ""),
+      price: numOrNull(s.price), change: numOrNull(s.change), fiveRise: numOrNull(s.fiveRise),
+      reason: String(s.reason || ""),
+      tags: (Array.isArray(s.tags) ? s.tags : []).map((g) => ({
+        text: String(g.text || ""), sign: String(g.sign ?? ""),
+      })).filter((g) => g.text),
+    })).filter((s) => /^\d{6}$/.test(s.code));
+    return { name, desc: String(t.desc || ""), stocks };
+  });
+  const total = tabs.reduce((a, t) => a + t.stocks.length, 0);
+  const isLatest = days.length ? cur === days[days.length - 1] : cur === today;
+  const cacheSeconds = isLatest ? 15 : 600;
+  const resp = new Response(JSON.stringify({ date: cur, days, tabs, total }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=60`,
+      "X-Content-Type-Options": "nosniff" },
+  });
+  if (total) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
 
 // 7×24快讯：免登录公开快讯接口服务端聚合，边缘缓存45秒。
 // 科创板日报/时报快讯/上证快讯/中证快讯/界面网/e公司走公开聚合接口补齐；

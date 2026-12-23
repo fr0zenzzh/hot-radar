@@ -464,10 +464,48 @@
     .comp-table { min-width:1120px; }
     .concept-tags { min-width:200px; padding-right:16px; }
   }
-  /* 手机端顶部页签：8 个页签两排均分，每排 4 个（电脑/iPad 不受影响） */
+  /* 情绪风向股（按截图结构，雷达浅色风格） */
+  .fx-topbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fff; border-radius:14px; padding:12px 16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); border-top:4px solid #f5820b; }
+  .fx-topbar .t { font-size:19px; font-weight:900; color:#3a3a3c; }
+  .fx-topbar .t::before{content:"";display:inline-block;width:4px;height:18px;border-radius:2px;background:#f5820b;margin-right:8px;vertical-align:-2px}
+  .fx-src { font-size:12px; font-weight:600; color:#6e6e73; background:#f7f7fa; border:1px solid rgba(60,60,67,.10); border-radius:999px; padding:3px 11px; }
+  .fx-controls { margin-left:auto; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .fx-controls button, .fx-controls select { height:32px; }
+  .fx-controls .nav { width:34px; padding:0; font-size:16px; }
+  .fx-controls button:disabled { opacity:.4; cursor:default; }
+  .fx-date { font-size:14px; font-weight:800; color:#3a3a3c; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .fx-status { font-size:12px; color:#6e6e73; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .fx-status .err { color:#c81e1e; }
+  .fx-cols { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; align-items:start; }
+  @media (max-width:1400px){ .fx-cols{grid-template-columns:repeat(2,minmax(0,1fr))} }
+  @media (max-width:760px){ .fx-cols{grid-template-columns:1fr} }
+  .fx-col { background:#fff; border-radius:14px; box-shadow:0 1px 3px rgba(0,0,0,.06); overflow:hidden; }
+  .fx-col-head { display:flex; align-items:center; gap:7px; padding:12px 14px 9px; border-bottom:1px solid rgba(60,60,67,.10); }
+  .fx-dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .fx-col-head .n { font-size:15px; font-weight:900; color:#1c1c1e; white-space:nowrap; }
+  .fx-col-head .m { font-size:12px; color:#6e6e73; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .fx-export { margin-left:auto; height:28px; padding:0 11px; font-size:12px; flex:none; }
+  .fx-scroll { overflow-x:auto; max-height:calc(100vh - 320px); min-height:200px; overflow-y:auto; }
+  @media (max-width:760px){ .fx-scroll{max-height:none;min-height:0} }
+  .fx-table { width:100%; min-width:430px; }
+  .fx-table th { background:#f7f7fa; padding:8px 8px 6px; white-space:nowrap; position:sticky; top:0; z-index:1; }
+  .fx-table td { padding:7px 8px; vertical-align:top; }
+  .fx-table tr.row.hl td { background:#fff1e6 !important; }
+  .fx-reason { white-space:normal; min-width:130px; color:#3a3a3c; font-size:12px; line-height:1.55; }
+  .fx-tag { display:inline-block; padding:0 7px; margin:3px 4px 0 0; border-radius:6px; font-size:11px; font-weight:800; white-space:nowrap; border:1px solid; }
+  .fx-tag.pos { background:#fee2e2; color:#b91c1c; border-color:#fecaca; }
+  .fx-tag.neg { background:#dbeafe; color:#1e40af; border-color:#bfdbfe; }
+  .fx-tag.mid { background:#ffedd5; color:#9a3412; border-color:#fed7aa; }
+  @media (max-width:640px){ .fx-controls{margin-left:0} .fx-table{min-width:400px} }
+  /* iPad 页签变多后允许换行均分，不挤压 */
+  @media (min-width:641px) and (max-width:1100px){
+    .tabs { flex-wrap:wrap; }
+    .tabs button { flex:1 1 16%; padding:0 8px; white-space:nowrap; }
+  }
+  /* 手机端顶部页签：9 个页签三排均分，每排 3 个（电脑/iPad 不受影响） */
   @media (max-width:640px){
-    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
-    .tabs button { min-width:0; height:40px; padding:0 1px; font-size:clamp(11px,3.4vw,13px); white-space:nowrap; }
+    .tabs { width:100%; max-width:100%; display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+    .tabs button { min-width:0; height:40px; padding:0 1px; font-size:clamp(12px,3.8vw,14px); white-space:nowrap; }
   }
 </style>
 </head>
@@ -485,6 +523,7 @@
     <button id="tabLianban">连板晋级</button>
     <button id="tabZuori">昨日涨停</button>
     <button id="tabQingxu">大盘情绪</button>
+    <button id="tabFengxiang">情绪风向股</button>
     <button id="tabBankuan">板块资金流向</button>
     <button id="tabKuaixun">7×24快讯</button>
   </div>
@@ -545,13 +584,16 @@
 <div id="qingxuPage" class="hidden">
   <div id="qxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
+<div id="fengxiangPage" class="hidden">
+  <div id="fxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
+</div>
 <div id="bankuanPage" class="hidden">
   <div id="bkBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
 <div id="kuaixunPage" class="hidden">
   <div id="kxBody"><div class="card"><div class="loading">打开页签后加载…</div></div></div>
 </div>
-<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，龙虎榜一天一更、不自动刷新</div>
+<div class="foot">双击股票名称联动（桌面版支持） · 综合人气榜、异动提醒、连板晋级、昨日涨停、大盘情绪、板块资金流向与7×24快讯每30秒自动刷新，情绪风向股盘中按所选间隔刷新（上游15秒更新一次），龙虎榜一天一更、不自动刷新</div>
 <div id="toast"></div>
 
 <script src="/echarts.min.js"></script>
@@ -2106,6 +2148,153 @@ function renderKuaixun(){
 }
 
 
+// ---- 情绪风向股（按截图结构自己实现：四栏风向标 + 日期切换 + 导出CSV）----
+const FX_COLORS = { "高位股":"#e11d48", "前期高位":"#7c3aed", "板块龙头":"#0d9488", "异动股":"#ea580c" };
+let FX = null, fxLoading = false, fxTimer = null;
+let fxInterval = Number(localStorage.getItem("fxInterval")) || 3;
+const fxSort = {}; // 分类名 -> {col, dir}，默认涨幅降序
+function fxDateLabel(d){
+  const dt = new Date(Date.UTC(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)));
+  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)} ${"周日周一周二周三周四周五周六".slice(dt.getUTCDay()*2, dt.getUTCDay()*2+2)}`;
+}
+function fxInTrading(){
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone:"Asia/Shanghai", weekday:"short",
+    hour:"2-digit", minute:"2-digit", hour12:false }).formatToParts(new Date());
+  const g = k => (p.find(x => x.type === k) || {}).value || "";
+  if (g("weekday") === "Sat" || g("weekday") === "Sun") return false;
+  const hm = g("hour") + g("minute");
+  return (hm >= "0915" && hm <= "1130") || (hm >= "1300" && hm <= "1500");
+}
+function fxSchedule(){
+  clearInterval(fxTimer);
+  fxTimer = setInterval(() => {
+    if (currentTab !== "fengxiang" || document.hidden || !FX) return;
+    if (FX.date !== FX.days[FX.days.length-1]) return; // 回看历史不自动刷
+    if (!fxInTrading()) return;
+    loadFengxiang(FX.date, true);
+  }, fxInterval * 1000);
+}
+async function loadFengxiang(date, force){
+  if (fxLoading) return;
+  if (FX && !force && (!date || date === FX.date)) { renderFengxiang(); return; }
+  fxLoading = true;
+  const t0 = performance.now();
+  try {
+    const j = await fetchJSON("/api/fengxiang" + (date ? "?date=" + date : ""));
+    FX = { date: j.date, days: j.days || [], tabs: j.tabs || [], total: j.total || 0,
+      updated: new Date().toLocaleTimeString("zh-CN", { hour12:false, timeZone:"Asia/Shanghai" }),
+      ms: Math.round(performance.now() - t0), error: "" };
+    renderFengxiang();
+  } catch (e) {
+    if (FX) { FX.error = e.message || String(e); renderFengxiang(); }
+    else $("fxBody").innerHTML = `<div class="card"><div class="empty">情绪风向股加载失败：${esc(e.message || e)}，稍后点刷新重试。</div></div>`;
+  } finally { fxLoading = false; }
+}
+function fxSorted(tab){
+  const st = fxSort[tab.name] || { col:"change", dir:-1 };
+  const rows = tab.stocks.filter(s => !query || s.name.includes(query) || s.code.includes(query) || s.reason.includes(query));
+  return rows.slice().sort((a, b) => {
+    const va = a[st.col], vb = b[st.col];
+    if (typeof va === "number" || typeof vb === "number") {
+      if (!isFinite(va)) return 1; if (!isFinite(vb)) return -1;
+      return (va - vb) * st.dir;
+    }
+    return String(va ?? "").localeCompare(String(vb ?? ""), "zh") * st.dir;
+  });
+}
+function fxExport(tab){
+  const head = ["代码","名称","涨幅%","5日涨幅%","现价","涨因","标签"];
+  const lines = [head.join(",")].concat(fxSorted(tab).map(s =>
+    [s.code, s.name, s.change ?? "", s.fiveRise ?? "", s.price ?? "", s.reason,
+     s.tags.map(g => g.text).join(" ")].map(v => `"${String(v).replace(/"/g,'""')}"`).join(",")));
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type:"text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `情绪风向股-${tab.name}-${FX.date}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  toast(`已导出 ${tab.name} ${tab.stocks.length} 只`);
+}
+function renderFengxiang(){
+  if (!FX) return;
+  const idx = FX.days.indexOf(FX.date);
+  const cols = FX.tabs.map(tab => {
+    const rows = fxSorted(tab);
+    const avg = tab.stocks.length
+      ? tab.stocks.reduce((a, s) => a + (s.change || 0), 0) / tab.stocks.length : null;
+    const st = fxSort[tab.name] || { col:"change", dir:-1 };
+    const th = (col, label, num) =>
+      `<th class="sortable${num ? " num" : ""}" data-fxsort="${esc(tab.name)}|${col}">${label}${st.col === col ? `<span class="sarrow">${st.dir < 0 ? "▼" : "▲"}</span>` : ""}</th>`;
+    const body = rows.length ? rows.map(s => `
+      <tr class="row" data-code="${esc(s.code)}" data-name="${esc(s.name)}">
+        <td class="code">${esc(s.code)}</td>
+        <td class="name">${esc(s.name)}</td>
+        <td class="num">${chg(s.change)}</td>
+        <td class="num">${chg(s.fiveRise)}</td>
+        <td class="fx-reason" title="${esc(s.reason)}">${esc(s.reason) || "—"}${s.tags.map(g =>
+          `<span class="fx-tag ${g.sign === "1" ? "pos" : (g.sign === "-1" ? "neg" : "mid")}">${esc(g.text)}</span>`).join("")}</td>
+      </tr>`).join("")
+      : `<tr><td colspan="5" class="empty">${query ? "没有符合搜索的股票。" : "这一档暂无股票。"}</td></tr>`;
+    return `<div class="fx-col">
+      <div class="fx-col-head" title="${esc(tab.desc)}">
+        <span class="fx-dot" style="background:${FX_COLORS[tab.name] || "#f5820b"}"></span>
+        <span class="n">${esc(tab.name)}</span>
+        <span class="m">${tab.stocks.length}只 · 均${avg === null ? "—" : (avg > 0 ? "+" : "") + avg.toFixed(2) + "%"}</span>
+        <button class="fx-export" data-fxexport="${esc(tab.name)}">⤓ 导出</button>
+      </div>
+      <div class="fx-scroll"><table class="fx-table"><thead><tr>
+        ${th("code","代码")}${th("name","名称")}${th("change","涨幅",1)}${th("fiveRise","5涨幅",1)}${th("reason","涨因")}
+      </tr></thead><tbody>${body}</tbody></table></div>
+    </div>`;
+  }).join("");
+  $("fxBody").innerHTML = `
+    <div class="fx-topbar">
+      <span class="t">情绪风向股</span>
+      <span class="fx-src">同花顺 情绪风向标</span>
+      <div class="fx-controls">
+        <button class="nav" id="fxPrev" title="上一交易日" ${idx <= 0 ? "disabled" : ""}>‹</button>
+        <span class="fx-date">${fxDateLabel(FX.date)}</span>
+        <button class="nav" id="fxNext" title="下一交易日" ${idx < 0 || idx >= FX.days.length - 1 ? "disabled" : ""}>›</button>
+        <select id="fxInterval" title="盘中自动刷新间隔（上游15秒更新一次，间隔内读缓存）">
+          ${[3,5,10,30].map(n => `<option value="${n}" ${fxInterval === n ? "selected" : ""}>${n}秒</option>`).join("")}
+        </select>
+        <button id="fxRefresh">刷新</button>
+        <span class="fx-status">${FX.error ? `<span class="err">⚠ ${esc(FX.error)}（显示上次数据）</span>`
+          : `更新 ${esc(FX.updated)} · ${FX.total}只 · ${FX.ms}ms`}</span>
+      </div>
+    </div>
+    <div class="fx-cols">${cols}</div>
+    <div class="comp-note">口径：同花顺情绪风向标。高位股是正在突破空间高度的股票，前期高位看是否止跌，板块龙头是热门板块风向股，异动股是分时异动股；高位/前期高位名单按前一收盘确定，龙头/异动为当日盘中。均涨幅按明细重算；5涨幅截止日可能比涨幅晚一天，历史日期的连板/冲高回落标签可能缺失。盘中按所选间隔自动刷新（上游15秒更新一次，间隔内读缓存），回看历史不自动刷。双击股票名称联动（桌面版支持），网页版点股票不跳转。搜索框可筛选四栏。</div>`;
+  $("fxPrev").onclick = () => { if (idx > 0) loadFengxiang(FX.days[idx-1], true); };
+  $("fxNext").onclick = () => { if (idx >= 0 && idx < FX.days.length - 1) loadFengxiang(FX.days[idx+1], true); };
+  $("fxRefresh").onclick = () => loadFengxiang(FX.date, true);
+  $("fxInterval").onchange = e => {
+    fxInterval = Number(e.target.value) || 3;
+    localStorage.setItem("fxInterval", fxInterval);
+    fxSchedule();
+  };
+  document.querySelectorAll("[data-fxexport]").forEach(b => b.onclick = () => {
+    const tab = FX.tabs.find(t => t.name === b.dataset.fxexport);
+    if (tab) fxExport(tab);
+  });
+  document.querySelectorAll("[data-fxsort]").forEach(el => el.onclick = () => {
+    const [name, col] = el.dataset.fxsort.split("|");
+    const cur = fxSort[name] || { col:"change", dir:-1 };
+    fxSort[name] = cur.col === col
+      ? { col, dir:-cur.dir }
+      : { col, dir: (col === "change" || col === "fiveRise") ? -1 : 1 };
+    renderFengxiang();
+  });
+  document.querySelectorAll("#fxBody tr.row").forEach(tr => {
+    tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name);
+    tr.onmouseenter = () => document.querySelectorAll(`#fxBody tr.row[data-code="${tr.dataset.code}"]`)
+      .forEach(r => r.classList.add("hl"));
+    tr.onmouseleave = () => document.querySelectorAll("#fxBody tr.row.hl")
+      .forEach(r => r.classList.remove("hl"));
+  });
+}
+fxSchedule();
+
 function showTab(tab){
   currentTab = tab;
   $("tabHot").className = tab === "hot" ? "on" : "";
@@ -2114,6 +2303,7 @@ function showTab(tab){
   $("tabLianban").className = tab === "lianban" ? "on" : "";
   $("tabZuori").className = tab === "zuori" ? "on" : "";
   $("tabQingxu").className = tab === "qingxu" ? "on" : "";
+  $("tabFengxiang").className = tab === "fengxiang" ? "on" : "";
   $("tabBankuan").className = tab === "bankuan" ? "on" : "";
   $("tabKuaixun").className = tab === "kuaixun" ? "on" : "";
   $("hotPage").className = tab === "hot" ? "" : "hidden";
@@ -2122,6 +2312,7 @@ function showTab(tab){
   $("lianbanPage").className = tab === "lianban" ? "" : "hidden";
   $("zuoriPage").className = tab === "zuori" ? "" : "hidden";
   $("qingxuPage").className = tab === "qingxu" ? "" : "hidden";
+  $("fengxiangPage").className = tab === "fengxiang" ? "" : "hidden";
   $("bankuanPage").className = tab === "bankuan" ? "" : "hidden";
   $("kuaixunPage").className = tab === "kuaixun" ? "" : "hidden";
   if (tab === "longhu" && !lhLoaded) loadLonghu("");
@@ -2129,6 +2320,7 @@ function showTab(tab){
   if (tab === "lianban") loadLianban(false);
   if (tab === "zuori") loadZuori(false);
   if (tab === "qingxu") loadQingxu(false);
+  if (tab === "fengxiang") loadFengxiang(FX ? FX.date : "", false);
   if (tab === "bankuan") loadBankuan(false);
   if (tab === "kuaixun") loadKuaixun(false);
 }
@@ -2138,6 +2330,7 @@ $("tabYidong").onclick = () => showTab("yidong");
 $("tabLianban").onclick = () => showTab("lianban");
 $("tabZuori").onclick = () => showTab("zuori");
 $("tabQingxu").onclick = () => showTab("qingxu");
+$("tabFengxiang").onclick = () => showTab("fengxiang");
 $("tabBankuan").onclick = () => showTab("bankuan");
 $("tabKuaixun").onclick = () => showTab("kuaixun");
 $("lhQuery").onclick = () => { const d = $("lhDate").value; if (d) loadLonghu(d); else toast("先选个日期", true); };
@@ -2150,6 +2343,8 @@ $("refreshBtn").onclick = () => {
     loadYidong(true).then(() => toast("已刷新"));
   } else if (currentTab === "qingxu") {
     loadQingxu(true).then(() => toast("已刷新"));
+  } else if (currentTab === "fengxiang") {
+    loadFengxiang(FX ? FX.date : "", true).then(() => toast("已刷新"));
   } else if (currentTab === "bankuan") {
     loadBankuan(true).then(() => toast("已刷新"));
   } else if (currentTab === "kuaixun") {
@@ -2162,8 +2357,8 @@ $("refreshBtn").onclick = () => {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); if (BK) renderBankuan(); if (KX) renderKuaixun(); if (FX) renderFengxiang(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}
