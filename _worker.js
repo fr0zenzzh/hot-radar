@@ -149,7 +149,7 @@ async function handleMarket(request, ctx) {
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9", Referer: "https://quote.eastmoney.com/" };
   const getJson = async (u) => {
-    const r = await fetch(u, { headers, signal: AbortSignal.timeout(7000), cf: { cacheTtl: 60, cacheEverything: true } });
+    const r = await fetch(u, { headers, signal: AbortSignal.timeout(4500), cf: { cacheTtl: 60, cacheEverything: true } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
