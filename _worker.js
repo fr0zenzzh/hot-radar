@@ -175,12 +175,12 @@ async function handleMarket(request, ctx) {
       seen += diff.length;
     };
     const pages = await Promise.all([1,2,3,4,5,6].map(pn =>
-      getJson("https://push2delay.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6")
+      getJson("https://82.push2.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6")
         .then(j => (j && j.data && j.data.diff) || []).catch(() => [])));
     for (const diff of pages) if (Array.isArray(diff) && diff.length) eat(diff);
     let bj = false;
     try {
-      const j = await getJson("https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:81+s:2048&fields=f3,f6");
+      const j = await getJson("https://82.push2.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:81+s:2048&fields=f3,f6");
       const diff = j && j.data && j.data.diff;
       if (Array.isArray(diff) && diff.length > 50 && diff.length < 1000) { eat(diff); bj = true; }
     } catch (e) { /* 北交所拿不到，只算沪深 */ }
