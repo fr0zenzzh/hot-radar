@@ -247,6 +247,18 @@
   .qx-dist .n { text-align:right; font-weight:700; color:#3a3a3c; }
   @media (max-width:1024px){ .qx-layout{grid-template-columns:1fr} }
   @media (max-width:640px){ .qx-topstats{gap:12px} .qx-topstats b{font-size:14px} .qx-cell{padding:7px 8px} .qx-cell b{font-size:13px} }
+  /* 大盘情绪详细版（温度/指标/指数/拆解/梯队） */
+  .qx-hero { background:#fff; border-radius:14px; padding:18px 20px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); border-top:4px solid #f5820b; }
+  .qx-hero-top { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .qx-score { font-size:52px; font-weight:900; line-height:1; color:#c2410c; font-variant-numeric:tabular-nums; }
+  .qx-cycle { font-size:22px; font-weight:900; color:#3a3a3c; }
+  .qx-date { color:#6e6e73; font-size:12px; margin-left:auto; }
+  .qx-bar { height:14px; border-radius:999px; margin:14px 0 6px; position:relative; background:linear-gradient(90deg,#2563eb,#0d9488,#eab308,#f5820b,#dc2626); }
+  .qx-marker { position:absolute; top:-4px; width:4px; height:22px; border-radius:2px; background:#1c1c1e; box-shadow:0 0 0 2px #fff; }
+  .qx-scale { display:flex; justify-content:space-between; color:#6e6e73; font-size:11px; }
+  .qx-desc { color:#3a3a3c; font-size:13px; margin-top:10px; line-height:1.6; }
+  #qingxuPage table { min-width:720px; }
+  @media (max-width:640px){ .qx-score{font-size:42px} .qx-cycle{font-size:19px} #qingxuPage table{min-width:620px} }
 
   /* 昨日涨停（按 X看盘截图结构，雷达浅色风格） */
   .zz-topbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; background:#fff; border-radius:14px; padding:12px 16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); border-top:4px solid #e11d48; }
@@ -1281,7 +1293,7 @@ async function loadLianban(force){
     }
     LB = {today, prev, zb, quotes};
     lbLoaded = true;
-    renderLianban(); if (ZZ) renderZuori();
+    renderLianban(); renderZuori();
   } catch(e) {
     if (!lbLoaded) { const m = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`; $("lbBody").innerHTML = m; $("zzBody").innerHTML = m; }
   } finally { lbLoading = false; }
@@ -1381,165 +1393,74 @@ function renderLianban(){
   enhanceSort($("lianbanPage"));
 }
 
-// ---- 昨日涨停（按 X看盘截图结构：概念分组折叠 / 排序切换 / 日期切换）----
-// 数据：东财涨停池（该日）、炸板池/跌停池（该日）、同花顺涨停揭秘涨停原因、东财所属概念、批量行情（实时涨幅+主力净额）
-let ZZ = null, zzDate = "", zzSort = "time", zzCollapsed = new Set(), zzDetail = new Set(), zzLoading = false;
-function zzBoardLabel(x){
-  const lbc = x.lbc || 1;
-  if (lbc >= 2) return { t: lbc + "连板", cls: "" };
-  if (x.zttj && x.zttj.days > 1 && x.zttj.ct >= 2) return { t: x.zttj.days + "天" + x.zttj.ct + "板", cls: " days" };
-  return { t: "首板", cls: " first" };
-}
-async function loadZuori(force, date){
-  if (zzLoading) return;
-  zzLoading = true;
-  try {
-    await loadLianban(force);
-    const target = date || zzDate || (LB && LB.prev && LB.prev.date) || "";
-    if (!target) throw new Error("没找到上一交易日");
-    if (!ZZ || ZZ.date !== target || force) {
-      if (!ZZ) $("zzBody").innerHTML = '<div class="card"><div class="loading">正在拉昨日涨停…</div></div>';
-      const [poolJ, zbJ, dtJ, reasonJ] = await Promise.all([
-        fetchJSON("/api/ztpool?date=" + target).catch(() => null),
-        fetchJSON("/api/zbpool?date=" + target).catch(() => null),
-        fetchJSON("/api/dtpool?date=" + target).catch(() => null),
-        fetchJSON("/api/zt-reason?date=" + target).catch(() => null)
-      ]);
-      const pool = ((poolJ && poolJ.data && poolJ.data.pool) || []).filter(x => x.zdp > -50);
-      const zb = zbJ ? ((zbJ.data && zbJ.data.pool) || []).filter(x => x.zdp > -50) : null;
-      const dt = dtJ ? ((dtJ.data && dtJ.data.pool) || []).filter(x => x.zdp < 50) : null;
-      const reasons = (reasonJ && reasonJ.map) || {};
-      const codes = pool.map(x => x.c).filter(Boolean);
-      let quotes = {}, concepts = {};
-      if (codes.length) {
-        const [qJ, cJ] = await Promise.all([
-          fetchJSON("/api/quotes?codes=" + codes.join(",")).catch(() => null),
-          fetchJSON("/api/concepts?codes=" + codes.join(",")).catch(() => null)
-        ]);
-        ((qJ && qJ.data && qJ.data.diff) || []).forEach(q => { quotes[q.f12] = q; });
-        concepts = (cJ && cJ.map) || {};
-      }
-      ZZ = { date: target, pool, zb, dt, reasons, quotes, concepts };
-      zzDate = target;
-    }
-    renderZuori();
-  } catch(e) {
-    if (!ZZ) $("zzBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
-  } finally { zzLoading = false; }
-}
-function zzShiftDate(delta){
-  const base = zzDate || (LB && LB.prev && LB.prev.date);
-  if (!base) return;
-  const d = new Date(base + "T12:00:00+08:00");
-  d.setDate(d.getDate() + delta);
-  zzCollapsed.clear(); zzDetail.clear();
-  loadZuori(true, lbDateStr(d));
+// ---- 昨日涨停（学 X看盘结构自己实现：昨日涨停股今日表现全表）----
+// 数据复用连板晋级同一批：昨日/今日涨停池、今日炸板池、批量行情（含今开/最高/最低/昨收）
+function zzPct(price, base){
+  const p = +price, b = +base;
+  return (isFinite(p) && p > 0 && isFinite(b) && b > 0) ? (p / b - 1) * 100 : NaN;
 }
 function renderZuori(){
-  if (!ZZ) return;
-  const {date, pool, zb, dt, reasons, quotes, concepts} = ZZ;
-  const rowsAll = pool.map(x => {
-    const q = quotes[x.c] || {};
-    const reasonRaw = (reasons[x.c] && reasons[x.c].reason) || "";
-    const parts = reasonRaw.split(/[+、,，\/|]/).map(t => t.trim()).filter(Boolean);
-    const reason = parts[0] || "";
-    const group = reason || x.hybk || "其他";
-    const tags = (concepts[x.c] || []).filter(t => t !== group && t !== reason).slice(0, 2);
-    return { x, q, reason, group, tags,
-      chgToday: isFinite(+q.f3) ? +q.f3 : NaN,
-      mainNet: isFinite(+q.f62) ? +q.f62 : NaN };
+  if (!LB) return;
+  const {today, prev, zb, quotes} = LB;
+  const prevPool = prev.pool; // 全表含异常值，不丢票
+  const todayByCode = {}; today.pool.filter(x => x.zdp > -50).forEach(x => todayByCode[x.c] = x);
+  const zbByCode = {}; (zb || []).forEach(x => zbByCode[x.c] = x);
+  const rowsAll = prevPool.map(x => {
+    const t = todayByCode[x.c], z = zbByCode[x.c], q = quotes[x.c] || {};
+    const chgToday = t ? +t.zdp : (isFinite(+q.f3) ? +q.f3 : NaN);
+    const highPct = zzPct(q.f15, q.f18), lowPct = zzPct(q.f16, q.f18);
+    let status, cls = "";
+    if (t) status = "晋级" + lbLabel(t.lbc || (x.lbc || 1) + 1);
+    else if (z) { status = "炸板未回封"; cls = " zb"; }
+    else if (!isFinite(chgToday)) { status = "无行情"; cls = " broken"; }
+    else { status = (x.lbc || 1) >= 2 ? "断板" : "未连板"; cls = " broken"; }
+    return {x, t, z, q, chgToday, highPct, lowPct, status, cls};
   });
-  const groupsMap = new Map();
-  rowsAll.forEach(r => { if (!groupsMap.has(r.group)) groupsMap.set(r.group, []); groupsMap.get(r.group).push(r); });
-  const sortVal = r => zzSort === "chg" ? (isFinite(r.chgToday) ? r.chgToday : -999)
-    : zzSort === "main" ? (isFinite(r.mainNet) ? r.mainNet : -9e18)
-    : -(r.x.fbt || 999999);
-  const groups = [...groupsMap.entries()].map(([name, rows]) => ({
-    name, rows: rows.slice().sort((a,b) => sortVal(b) - sortVal(a)),
-    maxLb: rows.reduce((m,r) => Math.max(m, r.x.lbc || 1), 0),
-    lian: rows.filter(r => (r.x.lbc || 1) >= 2).length,
-    best: Math.max(...rows.map(sortVal))
-  })).sort((a,b) => zzSort === "time"
-    ? (b.rows.length - a.rows.length) || (b.maxLb - a.maxLb)
-    : b.best - a.best);
-  const zbRate = zb && (pool.length + zb.length) ? zb.length / (pool.length + zb.length) * 100 : NaN;
-  const sortName = zzSort === "chg" ? "实时涨幅" : zzSort === "main" ? "主力净额" : "涨停时间";
-  const now = new Date().toLocaleTimeString("zh-CN", {timeZone:"Asia/Shanghai", hour12:false});
-  let html = `<div class="zz-topbar">
-    <span class="t">昨日涨停</span>
-    <span class="sum">概念 <b>${groups.length}</b> 个 · 涨停 <b>${pool.length}</b> 家 · 跌停 <b>${dt ? dt.length : "—"}</b> 家 · 炸板率 <b>${isFinite(zbRate) ? zbRate.toFixed(1) + "%" : "—"}</b></span>
-    <div class="zz-controls">
-      <button id="zzPrev" title="前一天">←</button>
-      <input type="date" id="zzDate" value="${esc(date)}">
-      <button id="zzNext" title="后一天">→</button>
-      <button id="zzLatest">最新</button>
-      <button data-zzsort="time" class="${zzSort==="time"?"on":""}">涨停时间</button>
-      <button data-zzsort="chg" class="${zzSort==="chg"?"on":""}">实时涨幅</button>
-      <button data-zzsort="main" class="${zzSort==="main"?"on":""}">主力净额</button>
-      <button id="zzFold">${zzCollapsed.size >= groups.length && groups.length ? "全部展开" : "全部折叠"}</button>
-      <span class="zz-meta">${esc(date)} · ${pool.length} 家 · 按${sortName} ${esc(now)}</span>
-    </div></div>`;
-  if (!pool.length) {
-    html += `<div class="card"><div class="empty">${esc(date)} 涨停池没数据（非交易日或接口没返回），换个日期试试。</div></div>`;
-  } else {
-    let body = "";
-    groups.forEach(g => {
-      const folded = zzCollapsed.has(g.name);
-      body += `<tr class="zz-group" data-group="${esc(g.name)}"><td colspan="10">
-        <span class="gname">${folded ? "▸" : "▾"} ${esc(g.name)}</span>
-        <span class="gmeta"><b>${g.rows.length}</b> 家涨停${g.lian ? "　连板 <b>" + g.lian + "</b>" : ""}</span>
-        <span class="gmax${g.maxLb<=1?" first":""}">最高 ${g.maxLb<=1 ? "首板" : g.maxLb + "板"}</span></td></tr>`;
-      if (folded) return;
-      g.rows.filter(r => lbMatch(r.x)).forEach(r => {
-        const b = zzBoardLabel(r.x);
-        body += `<tr class="row" data-code="${esc(r.x.c)}" data-name="${esc(r.x.n)}">
-          <td><span class="zz-name">${esc(r.x.n)}</span><span class="zz-code">${esc(r.x.c)}</span></td>
-          <td class="num">${chg(isFinite(+r.x.zdp) ? +r.x.zdp : NaN)}</td>
-          <td class="num money">${lbTime(r.x.fbt)}</td>
-          <td><span class="zz-board${b.cls}">${esc(b.t)}</span></td>
-          <td class="zz-reason">${esc(r.reason || "—")}</td>
-          <td class="zz-tags">${r.tags.length ? r.tags.map(t => `<span class="zz-tag">${esc(t)}</span>`).join("") : "—"}</td>
-          <td class="num money ${isFinite(r.mainNet) ? netCls(r.mainNet) : ""}">${isFinite(r.mainNet) ? syi(r.mainNet) : "—"}</td>
-          <td class="num money">—</td>
-          <td class="num">${chg(r.chgToday)}</td>
-          <td><span class="zz-detail" data-detail="${esc(r.x.c)}">详情</span></td></tr>`;
-        if (zzDetail.has(r.x.c)) {
-          body += `<tr class="zz-detailrow"><td colspan="10">行业 ${esc(r.x.hybk || "—")} · 封单金额 ${r.x.fund ? yi(+r.x.fund) : "—"} · 炸板次数 ${r.x.zbc || 0} · 最后封板 ${lbTime(r.x.lbt)} · 换手率 ${isFinite(+r.x.hs) ? (+r.x.hs).toFixed(2) + "%" : "—"} · 成交额 ${r.x.amount ? yi(+r.x.amount) : "—"} · 流通市值 ${r.x.ltsz ? yi(+r.x.ltsz) : "—"}${r.x.zttj && r.x.zttj.days ? " · 近期 " + r.x.zttj.days + "天" + r.x.zttj.ct + "板" : ""}</td></tr>`;
-        }
-      });
-    });
-    html += `<div class="zz-card"><div class="zz-scroll"><table class="zz-table">
-      <thead><tr><th>股票名称</th><th class="num">涨幅</th><th class="num">涨停时间</th><th>板数</th><th>涨停原因</th><th>所属概念</th><th class="num">主力净额</th><th class="num">异动</th><th class="num">实时涨幅</th><th>详情</th></tr></thead>
-      <tbody>${body}</tbody></table></div></div>`;
-  }
-  html += `<div class="comp-note">口径：涨停/炸板/跌停池为东财该日数据，炸板率 = 炸板 ÷（涨停+炸板）；涨停原因来自同花顺涨停揭秘，概念分组按涨停原因归组、没原因的按所属行业归组；所属概念为东财个股所属板块前两个标签；主力净额、实时涨幅为今日行情快照，盘中会变；异动接口没有，标 —。双击股票名称联动（桌面版支持），网页版不跳转。</div>`;
+  const promoted = rowsAll.filter(r => r.t);
+  const promoRate = prevPool.length ? promoted.length / prevPool.length * 100 : NaN;
+  const withChg = rowsAll.filter(r => isFinite(r.chgToday));
+  const avg = withChg.length ? withChg.reduce((a,r) => a + r.chgToday, 0) / withChg.length : NaN;
+  const red = withChg.filter(r => r.chgToday > 0).length;
+  const redRate = withChg.length ? red / withChg.length * 100 : NaN;
+  const best = withChg.slice().sort((a,b) => b.chgToday - a.chgToday)[0];
+  const zbCnt = rowsAll.filter(r => r.z && !r.t).length;
+  const cards = [
+    ["昨日涨停 " + prev.date.slice(5), prevPool.length, ""],
+    ["今日晋级 / 晋级率", promoted.length + " / " + (isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—"), "pos"],
+    ["今日平均涨幅", isFinite(avg) ? (avg > 0 ? "+" : "") + avg.toFixed(2) + "%" : "—", avg > 0 ? "pos" : (avg < 0 ? "neg" : "")],
+    ["红盘率", isFinite(redRate) ? redRate.toFixed(1) + "%（" + red + "/" + withChg.length + "）" : "—", ""],
+    ["最高涨幅", best ? best.x.n + " " + (best.chgToday > 0 ? "+" : "") + best.chgToday.toFixed(2) + "%" : "—", "pos"],
+    ["炸板未回封", zb === null ? "—" : zbCnt, ""]
+  ];
+  let html = `<div class="lh-stats">${cards.map((c,i)=>
+    `<div class="lh-stat" style="border-top-color:${PALETTE[i%PALETTE.length][2]}"><div class="k">${esc(c[0])}</div><div class="v ${c[2]}">${esc(c[1])}</div></div>`).join("")}</div>`;
+  const shown = rowsAll.filter(r => lbMatch(r.x))
+    .sort((a,b) => (isFinite(b.chgToday)?b.chgToday:-999) - (isFinite(a.chgToday)?a.chgToday:-999));
+  const rows = shown.map(({x,t,z,q,chgToday,highPct,lowPct,status,cls}) => {
+    const seal = t || z;
+    return `<tr class="row" data-code="${esc(x.c)}" data-name="${esc(x.n)}">
+    <td><div class="yd-name">${esc(x.n)}</div><div class="yd-sub">${esc(x.c)} · ${esc(x.hybk || "—")}</div></td>
+    <td><span class="lianban${(x.lbc||1)<=1?" first":""}">${lbLabel(x.lbc||1)}</span></td>
+    <td class="num money">${lbTime(x.fbt)}</td>
+    <td class="num money">${x.fund ? yi(+x.fund) : "—"}</td>
+    <td class="num">${chg(chgToday)}</td>
+    <td class="num">${chg(highPct)}</td>
+    <td class="num">${chg(lowPct)}</td>
+    <td><span class="zz-status${cls}">${esc(status)}</span></td>
+    <td class="num money">${seal ? lbTime(seal.fbt) : "—"}</td>
+    <td class="num money">${seal ? (seal.zbc || 0) : "—"}</td>
+    <td class="num money">${isFinite(+q.f8) ? (+q.f8).toFixed(2) + "%" : "—"}</td>
+    <td class="num money">${isFinite(+q.f6) && +q.f6 ? yi(+q.f6) : "—"}</td></tr>`;
+  }).join("");
+  html += ydSection(3, `昨日涨停今日表现（${prev.date.slice(5)} → ${today.date.slice(5)}，按今日涨幅排序）`, shown.length,
+    '<th>股票名称</th><th>昨日连板</th><th class="num">昨日首次封板</th><th class="num">昨日封单</th><th class="num">今日涨幅</th><th class="num">今日最高</th><th class="num">今日最低</th><th>今日状态</th><th class="num">今日首次封板</th><th class="num">炸板次数</th><th class="num">换手率</th><th class="num">成交额</th>', rows);
+  html += `<div class="comp-note">口径：昨日涨停池全表（含接口异常值票，如涨幅显示异常的停牌/ST 票，今日涨幅以实时行情为准）；晋级 = 今日仍在涨停池，炸板未回封 = 今日在炸板池，其余为断板/未连板。今日最高/最低为相对昨收的涨跌幅，由批量行情最高价、最低价、昨收换算；换手率、成交额为今日行情快照，盘中会变。题材概念、龙虎榜席位接口没有，未做。双击股票名称联动（桌面版支持），网页版不跳转。</div>`;
   $("zzBody").innerHTML = html;
   document.querySelectorAll("#zuoriPage tr.row").forEach(tr =>
     tr.onclick = () => linkStock(tr.dataset.code, tr.dataset.name));
-  document.querySelectorAll("#zuoriPage .zz-group").forEach(tr => tr.onclick = () => {
-    const g = tr.dataset.group;
-    zzCollapsed.has(g) ? zzCollapsed.delete(g) : zzCollapsed.add(g);
-    renderZuori();
-  });
-  document.querySelectorAll("#zuoriPage [data-detail]").forEach(el => el.onclick = (e) => {
-    e.stopPropagation();
-    const c = el.dataset.detail;
-    zzDetail.has(c) ? zzDetail.delete(c) : zzDetail.add(c);
-    renderZuori();
-  });
-  document.querySelectorAll("#zuoriPage [data-zzsort]").forEach(btn => btn.onclick = () => { zzSort = btn.dataset.zzsort; renderZuori(); });
-  const prevBtn = $("zzPrev"), nextBtn = $("zzNext"), latestBtn = $("zzLatest"), foldBtn = $("zzFold"), dateIn = $("zzDate");
-  if (prevBtn) prevBtn.onclick = () => zzShiftDate(-1);
-  if (nextBtn) nextBtn.onclick = () => zzShiftDate(1);
-  if (latestBtn) latestBtn.onclick = () => { zzCollapsed.clear(); zzDetail.clear(); loadZuori(true, LB && LB.prev ? LB.prev.date : ""); };
-  if (foldBtn) foldBtn.onclick = () => {
-    if (zzCollapsed.size >= groups.length && groups.length) zzCollapsed.clear();
-    else groups.forEach(g => zzCollapsed.add(g.name));
-    renderZuori();
-  };
-  if (dateIn) dateIn.onchange = () => { if (dateIn.value) { zzCollapsed.clear(); zzDetail.clear(); loadZuori(true, dateIn.value); } };
+  enhanceSort($("zuoriPage"));
 }
-
+async function loadZuori(force){ await loadLianban(force); renderZuori(); }
 
 // ---- 大盘情绪（按截图结构：大盘分时量能监控 + 市场情绪监控 CLS·60S + 涨跌幅分布）----
 // 数据：同花顺市场成交额分时（今量/昨量/预测全天/分时三线）+ 财联社市场情绪（16 指标 + 分布 10 行）
@@ -1549,7 +1470,16 @@ async function loadQingxu(force){
   qxLoading = true;
   if (!QX) $("qxBody").innerHTML = '<div class="card"><div class="loading">正在拉大盘数据…</div></div>';
   try {
-    QX = await fetchJSON("/api/market");
+    const market = await fetchJSON("/api/market");
+    await loadLianban(force);
+    let dt = null;
+    if (LB && LB.today && LB.today.date) {
+      try {
+        const j = await fetchJSON("/api/dtpool?date=" + LB.today.date);
+        dt = ((j.data && j.data.pool) || []).filter(x => x.zdp < 50);
+      } catch(e) { dt = null; }
+    }
+    QX = Object.assign({}, market, {dt});
     renderQingxu();
   } catch(e) {
     if (!QX) $("qxBody").innerHTML = `<div class="card"><div class="empty">没拉到：${esc(e && e.message ? e.message : e)}</div></div>`;
@@ -1612,8 +1542,94 @@ function renderQingxu(){
       </div>
     </div></div>`;
   html += `<div class="comp-note">口径：分时量能与今量/昨量/预测全天来自同花顺市场成交额分时${ths && ths.mtime ? "（" + esc(ths.mtime) + "）" : ""}，较昨日为预测全天对昨量；右侧 16 指标与涨跌幅分布来自财联社市场情绪。两源口径略有差异，成交额可能差几亿。60 秒刷新。</div>`;
+  html += qxDetailHtml();
   $("qxBody").innerHTML = html;
+  enhanceSort($("qingxuPage"));
   if (ths) drawQxChart(ths);
+}
+function qxClamp(v){ return Math.max(0, Math.min(1, v)); }
+function qxDetailHtml(){
+  if (!LB || !QX) return '<div class="card"><div class="loading">详细指标加载中…</div></div>';
+  const {today, prev, zb, quotes} = LB;
+  const market = QX, dt = QX.dt;
+  const pool = today.pool.filter(x => x.zdp > -50), prevPool = prev.pool.filter(x => x.zdp > -50);
+  const todayByCode = {}; pool.forEach(x => todayByCode[x.c] = x);
+  const zt = pool.length, dtCnt = dt ? dt.length : NaN;
+  const zbRate = zb && (zt + zb.length) ? zb.length / (zt + zb.length) * 100 : NaN;
+  const maxLb = pool.reduce((m,x) => Math.max(m, x.lbc||1), 0);
+  const lianCount = pool.filter(x => (x.lbc||1) >= 2).length;
+  const promoted = prevPool.filter(x => todayByCode[x.c]);
+  const promoRate = prevPool.length ? promoted.length / prevPool.length * 100 : NaN;
+  const prevChg = prevPool.map(x => todayByCode[x.c] ? +todayByCode[x.c].zdp
+    : (quotes[x.c] && isFinite(+quotes[x.c].f3) ? +quotes[x.c].f3 : NaN)).filter(isFinite);
+  const prevAvg = prevChg.length ? prevChg.reduce((a,b)=>a+b,0) / prevChg.length : NaN;
+  const breadth = market && market.breadth;
+  const redRate = breadth && breadth.total ? breadth.up / breadth.total * 100 : NaN;
+  const indices = (market && market.indices) || [];
+  const amt = indices.length >= 2 ? (+indices[0].f6 || 0) + (+indices[1].f6 || 0) : NaN; // 上证+深成，创业板是深市子集不重复加
+
+  // 情绪温度 0-100，七项加权；缺项按一半分
+  const parts = [
+    ["涨停家数", zt + " 家", isFinite(zt) ? qxClamp(zt/80)*20 : null, 20, "80家记满分"],
+    ["涨跌停比", dt ? zt + " / " + dtCnt : "跌停池没返回", dt && (zt+dtCnt) ? zt/(zt+dtCnt)*15 : null, 15, "涨停÷(涨停+跌停)"],
+    ["炸板率", isFinite(zbRate) ? zbRate.toFixed(1) + "%" : "炸板池没返回", isFinite(zbRate) ? qxClamp(1-zbRate/60)*15 : null, 15, "炸板率越低分越高，60%记0分"],
+    ["昨日涨停晋级率", isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—", isFinite(promoRate) ? qxClamp(promoRate/40)*15 : null, 15, "40%记满分"],
+    ["最高连板", maxLb ? lbLabel(maxLb) : "—", maxLb ? qxClamp(maxLb/7)*10 : null, 10, "7连板记满分"],
+    ["红盘率", isFinite(redRate) ? redRate.toFixed(1) + "%" : "涨跌家数没返回", isFinite(redRate) ? redRate/100*15 : null, 15, "沪深A股上涨家数占比"],
+    ["昨日涨停今日平均涨幅", isFinite(prevAvg) ? (prevAvg>0?"+":"") + prevAvg.toFixed(2) + "%" : "—", isFinite(prevAvg) ? qxClamp((prevAvg+3)/6)*10 : null, 10, "+3%记满分，-3%记0分"]
+  ];
+  const score = Math.round(parts.reduce((a,p) => a + (p[2] === null ? p[3]/2 : p[2]), 0));
+  const cycle = score < 25 ? "冰点" : score < 40 ? "低迷" : score < 55 ? "回暖" : score < 70 ? "活跃" : score < 85 ? "高潮" : "过热";
+  const desc = `涨停 ${zt} 家、跌停 ${dt ? dtCnt : "—"} 家、炸板率 ${isFinite(zbRate) ? zbRate.toFixed(1) + "%" : "—"}、最高 ${maxLb ? lbLabel(maxLb) : "—"}、晋级率 ${isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—"}。温度是单日快照的加权分，不是历史周期曲线；盘中会变。`;
+
+  let html = `<div class="qx-topbar" style="margin-top:12px"><span class="t">情绪详细指标</span><span class="qx-topstats">温度评分 / 指标卡 / 主要指数 / 温度拆解 / 连板梯队</span></div><div class="qx-hero"><div class="qx-hero-top">
+    <div class="qx-score">${score}</div><div class="qx-cycle">情绪温度 · ${cycle}</div>
+    <div class="qx-date">${esc(today.date)} · 30秒自动刷新</div></div>
+    <div class="qx-bar"><div class="qx-marker" style="left:calc(${score}% - 2px)"></div></div>
+    <div class="qx-scale"><span>0 冰点</span><span>25 低迷</span><span>40 回暖</span><span>55 活跃</span><span>70 高潮</span><span>85 过热</span></div>
+    <div class="qx-desc">${esc(desc)}</div></div>`;
+
+  const cards = [
+    ["涨停家数", zt, "pos"], ["跌停家数", dt ? dtCnt : "—", "neg"],
+    ["炸板家数 / 炸板率", zb ? zb.length + " / " + zbRate.toFixed(1) + "%" : "—", ""],
+    ["最高连板", maxLb ? lbLabel(maxLb) : "—", "pos"],
+    ["连板股（2板+）", lianCount, ""],
+    ["昨日涨停晋级率", isFinite(promoRate) ? promoRate.toFixed(1) + "%" : "—", ""],
+    ["上涨 / 下跌家数", breadth ? breadth.up + " / " + breadth.down : "—", ""],
+    ["红盘率", isFinite(redRate) ? redRate.toFixed(1) + "%" : "—", redRate >= 50 ? "pos" : "neg"],
+    ["昨日涨停今日平均", isFinite(prevAvg) ? (prevAvg>0?"+":"") + prevAvg.toFixed(2) + "%" : "—", prevAvg > 0 ? "pos" : "neg"],
+    ["两市成交额", isFinite(amt) && amt ? yi(amt) : "—", ""],
+    ["首板家数", pool.filter(x => (x.lbc||1) <= 1).length, ""],
+    ["晋级 / 昨日涨停", promoted.length + " / " + prevPool.length, ""]
+  ];
+  html += `<div class="lh-stats">${cards.map((c,i)=>
+    `<div class="lh-stat" style="border-top-color:${PALETTE[i%PALETTE.length][2]}"><div class="k">${esc(c[0])}</div><div class="v ${c[2]}">${esc(c[1])}</div></div>`).join("")}</div>`;
+
+  const idxRows = indices.map(q => `<tr><td><div class="yd-name">${esc(q.f14)}</div><div class="yd-sub">${esc(q.f12)}</div></td>
+    <td class="num money">${isFinite(+q.f2) ? (+q.f2).toFixed(2) : "—"}</td>
+    <td class="num">${chg(isFinite(+q.f3) ? +q.f3 : NaN)}</td>
+    <td class="num money">${isFinite(+q.f6) && +q.f6 ? yi(+q.f6) : "—"}</td></tr>`).join("");
+  html += ydSection(4, "主要指数", indices.length,
+    '<th>指数</th><th class="num">点位</th><th class="num">涨跌幅</th><th class="num">成交额</th>', idxRows);
+
+  const partRows = parts.map(p => `<tr><td>${esc(p[0])}</td><td class="num money">${esc(p[1])}</td>
+    <td class="num money">${p[2] === null ? (p[3]/2).toFixed(1) + "（缺数据按一半）" : p[2].toFixed(1)}</td>
+    <td class="num money">${p[3]}</td><td>${esc(p[4])}</td></tr>`).join("");
+  html += ydSection(1, "情绪温度拆解（满分100）", parts.length,
+    '<th>指标</th><th class="num">当前数值</th><th class="num">得分</th><th class="num">满分</th><th>口径</th>', partRows);
+
+  const heights = [...new Set(pool.map(x => x.lbc||1))].sort((a,b)=>b-a);
+  const ladderRows = heights.map(h => {
+    const n = pool.filter(x => (x.lbc||1) === h).length;
+    return `<tr><td><span class="lianban${h<=1?" first":""}">${lbLabel(h)}</span></td>
+      <td class="num money">${n}</td><td class="num money">${zt ? (n/zt*100).toFixed(1) + "%" : "—"}</td>
+      <td class="lb-names">${pool.filter(x => (x.lbc||1) === h).map(x => esc(x.n)).join("、")}</td></tr>`;
+  }).join("");
+  html += ydSection(6, "连板梯队分布", zt,
+    '<th>连板高度</th><th class="num">家数</th><th class="num">占涨停比</th><th>个股</th>', ladderRows);
+
+  html += `<div class="comp-note">口径：涨停/跌停/炸板池与指数、涨跌家数来自东财公开接口经本站转发缓存60秒；涨跌家数为沪深A股（不含北交所），两市成交额为上证+深成指数成交额相加（创业板是深市子集不重复计）。情绪温度是本站按上表权重算的单日快照分，冰点/回暖/高潮等为分段标签，不是历史周期判断；历史情绪曲线需自建归档，接口没有，未做。某项数据没返回时按该项一半分计并在拆解表标注。</div>`;
+  return html;
 }
 function drawQxChart(ths){
   const el = $("qxChart");
@@ -1704,8 +1720,8 @@ $("refreshBtn").onclick = () => {
     refresh(true);
   }
 };
-$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); if (ZZ) renderZuori(); };
-$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); if (ZZ) renderZuori(); };
+$("clearBtn").onclick = () => { $("q").value = ""; query = ""; render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); };
+$("q").oninput = e => { query = e.target.value.trim(); render(); renderLonghu(); renderYidong(); renderLianban(); renderZuori(); };
 
 // ---- 表头点击排序（共振/各榜/龙虎榜/异动/席位表通用）----
 const sortState = {}; // key: 表标识 -> {col, dir}

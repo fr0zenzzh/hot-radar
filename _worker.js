@@ -153,7 +153,7 @@ async function handleMarket(request, ctx) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
-  let ths = null, cls = null;
+  let ths = null, cls = null, indices = null, breadth = null;
   await Promise.all([
     (async () => {
       try {
@@ -176,9 +176,25 @@ async function handleMarket(request, ctx) {
         if (j && j.code === 200 && j.data) cls = j.data;
       } catch (e) { cls = null; }
     })(),
+    (async () => {
+      try {
+        const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14,f104,f105,f106&secids=1.000001,0.399001,0.399006,1.000688",
+          { Referer: "https://quote.eastmoney.com/" });
+        const diff = j && j.data && j.data.diff;
+        if (Array.isArray(diff) && diff.length) {
+          indices = diff;
+          if (diff.length >= 2 && isFinite(+diff[0].f104) && isFinite(+diff[1].f104)) {
+            const up = (+diff[0].f104 || 0) + (+diff[1].f104 || 0);
+            const down = (+diff[0].f105 || 0) + (+diff[1].f105 || 0);
+            const flat = (+diff[0].f106 || 0) + (+diff[1].f106 || 0);
+            if (up + down + flat > 1000) breadth = { up, down, flat, total: up + down + flat, amount: null };
+          }
+        }
+      } catch (e) { indices = null; breadth = null; }
+    })(),
   ]);
-  if (!ths && !cls) return json({ error: "大盘情绪数据源暂时没返回" }, 502);
-  const resp = json({ ths, cls });
+  if (!ths && !cls && !indices) return json({ error: "大盘情绪数据源暂时没返回" }, 502);
+  const resp = json({ ths, cls, indices, breadth });
   resp.headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=60");
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
