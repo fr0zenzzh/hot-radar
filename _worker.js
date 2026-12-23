@@ -77,7 +77,7 @@ export default {
       if (!isValidDate(date)) return json({ error: "日期格式不对，要 2026-12-22 这样" }, 400);
       const isHistory = date < shanghaiToday();
       return proxy(request, ctx, {
-        upstream: "https://push2ex.eastmoney.com/getTopicDTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
+        upstream: "https://push2ex.eastmoney.com/getTopicDTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fund%3Aasc&date=" + date.replace(/-/g, ""),
         referer: "https://quote.eastmoney.com/",
         cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
         staleSeconds: isHistory ? 3600 : 120,
@@ -142,23 +142,32 @@ async function handleMarket(request, ctx) {
   };
   let indices = null, breadth = null;
   try {
-    const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14&secids=1.000001,0.399001,0.399006,1.000688");
+    const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14,f104,f105,f106&secids=1.000001,0.399001,0.399006,1.000688");
     const diff = j && j.data && j.data.diff;
     if (Array.isArray(diff) && diff.length) indices = diff;
   } catch (e) { /* 指数拿不到，页面标注 */ }
   try {
-    const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=6000&po=1&np=1&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6");
-    const diff = j && j.data && j.data.diff;
-    if (Array.isArray(diff) && diff.length > 1000) {
-      let up = 0, down = 0, flat = 0, amount = 0;
+    let up = 0, down = 0, flat = 0, amount = 0, seen = 0;
+    for (let pn = 1; pn <= 6; pn++) {
+      const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6");
+      const diff = j && j.data && j.data.diff;
+      if (!Array.isArray(diff) || !diff.length) break;
       for (const q of diff) {
         const c = +q.f3;
         if (isFinite(c)) { if (c > 0) up++; else if (c < 0) down++; else flat++; }
         if (isFinite(+q.f6)) amount += +q.f6;
       }
-      breadth = { up, down, flat, total: up + down + flat, amount };
+      seen += diff.length;
+      if (diff.length < 1000) break;
     }
+    if (seen > 1000) breadth = { up, down, flat, total: up + down + flat, amount };
   } catch (e) { /* 涨跌家数拿不到，页面标注 */ }
+  if (!breadth && indices && indices.length >= 2 && isFinite(+indices[0].f104) && isFinite(+indices[1].f104)) {
+    const up = (+indices[0].f104 || 0) + (+indices[1].f104 || 0);
+    const down = (+indices[0].f105 || 0) + (+indices[1].f105 || 0);
+    const flat = (+indices[0].f106 || 0) + (+indices[1].f106 || 0);
+    if (up + down + flat > 1000) breadth = { up, down, flat, total: up + down + flat, amount: null };
+  }
   if (!indices && !breadth) return json({ error: "大盘数据没返回" }, 502);
   const resp = new Response(JSON.stringify({ indices, breadth }), {
     status: 200,
