@@ -97,7 +97,7 @@ export default {
         return json({ error: "codes 要逗号分隔的6位代码，最多200个" }, 400);
       const secids = codes.map(c => (/^[69]/.test(c) ? "1." : "0.") + c).join(",");
       return proxy(request, ctx, {
-        upstream: "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f6,f8,f12,f14,f15,f16,f17,f18&secids=" + secids,
+        upstream: "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f6,f8,f12,f14,f15,f16,f17,f18,f62,f184&secids=" + secids,
         referer: "https://quote.eastmoney.com/",
         cacheSeconds: 60,
         staleSeconds: 120,
@@ -105,6 +105,19 @@ export default {
         check: (data) => data && data.data && Array.isArray(data.data.diff) ? null : "行情没返回数据",
         skipCache: (data) => !data.data.diff.length,
       });
+    }
+    if (url.pathname === "/api/zt-reason") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const date = url.searchParams.get("date") || "";
+      if (!isValidDate(date)) return json({ error: "日期格式不对，要 2026-12-22 这样" }, 400);
+      return handleZtReason(request, ctx, date);
+    }
+    if (url.pathname === "/api/concepts") {
+      if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
+      const codes = (url.searchParams.get("codes") || "").split(",").filter(Boolean);
+      if (!codes.length || codes.length > 100 || codes.some(c => !/^\d{6}$/.test(c)))
+        return json({ error: "codes 要逗号分隔的6位代码，最多100个" }, 400);
+      return handleConcepts(request, ctx, codes);
     }
     if (url.pathname === "/api/yidong") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
@@ -140,36 +153,79 @@ async function handleMarket(request, ctx) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
-  let indices = null, breadth = null;
+  let indices = null, breadth = null, volume = null;
   try {
     const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14,f104,f105,f106&secids=1.000001,0.399001,0.399006,1.000688");
     const diff = j && j.data && j.data.diff;
     if (Array.isArray(diff) && diff.length) indices = diff;
   } catch (e) { /* 指数拿不到，页面标注 */ }
+  // 全市场涨跌家数 + 涨跌幅分布分桶（沪深 + 北交所尝试合并，北交所拿不到不影响沪深）
   try {
-    let up = 0, down = 0, flat = 0, amount = 0, seen = 0;
+    let up = 0, down = 0, flat = 0, suspended = 0, amount = 0, seen = 0;
+    const dist = { up10:0, up8:0, up6:0, up4:0, up2:0, down2:0, down4:0, down6:0, down8:0, down10:0 };
+    const eat = (diff) => {
+      for (const q of diff) {
+        const c = +q.f3;
+        if (!isFinite(c)) { suspended++; }
+        else if (c > 0) { up++; if (c >= 10) dist.up10++; else if (c >= 8) dist.up8++; else if (c >= 6) dist.up6++; else if (c >= 4) dist.up4++; else if (c >= 2) dist.up2++; }
+        else if (c < 0) { down++; if (c <= -10) dist.down10++; else if (c <= -8) dist.down8++; else if (c <= -6) dist.down6++; else if (c <= -4) dist.down4++; else if (c <= -2) dist.down2++; }
+        else flat++;
+        if (isFinite(+q.f6)) amount += +q.f6;
+      }
+      seen += diff.length;
+    };
     for (let pn = 1; pn <= 6; pn++) {
       const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6");
       const diff = j && j.data && j.data.diff;
       if (!Array.isArray(diff) || !diff.length) break;
-      for (const q of diff) {
-        const c = +q.f3;
-        if (isFinite(c)) { if (c > 0) up++; else if (c < 0) down++; else flat++; }
-        if (isFinite(+q.f6)) amount += +q.f6;
-      }
-      seen += diff.length;
+      eat(diff);
       if (diff.length < 1000) break;
     }
-    if (seen > 1000) breadth = { up, down, flat, total: up + down + flat, amount };
+    let bj = false;
+    try {
+      const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:81+s:2048&fields=f3,f6");
+      const diff = j && j.data && j.data.diff;
+      if (Array.isArray(diff) && diff.length > 50 && diff.length < 1000) { eat(diff); bj = true; }
+    } catch (e) { /* 北交所拿不到，只算沪深 */ }
+    if (seen > 1000) breadth = { up, down, flat, suspended, total: up + down + flat, amount, dist, bj };
   } catch (e) { /* 涨跌家数拿不到，页面标注 */ }
   if (!breadth && indices && indices.length >= 2 && isFinite(+indices[0].f104) && isFinite(+indices[1].f104)) {
     const up = (+indices[0].f104 || 0) + (+indices[1].f104 || 0);
     const down = (+indices[0].f105 || 0) + (+indices[1].f105 || 0);
     const flat = (+indices[0].f106 || 0) + (+indices[1].f106 || 0);
-    if (up + down + flat > 1000) breadth = { up, down, flat, total: up + down + flat, amount: null };
+    if (up + down + flat > 1000) breadth = { up, down, flat, suspended: null, total: up + down + flat, amount: null, dist: null, bj: false };
   }
-  if (!indices && !breadth) return json({ error: "大盘数据没返回" }, 502);
-  const resp = new Response(JSON.stringify({ indices, breadth }), {
+  // 分时量能：上证+深成指数分时成交额逐分钟累计，ndays=2 含上一交易日
+  try {
+    const byDay = {}; // date -> {time: amountSum}
+    for (const secid of ["1.000001", "0.399001"]) {
+      const j = await getJson("https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=" + secid +
+        "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=2&forcect=1");
+      const trends = j && j.data && j.data.trends;
+      if (!Array.isArray(trends)) continue;
+      for (const line of trends) {
+        const p = String(line).split(",");
+        if (p.length < 7) continue;
+        const dt = p[0].trim(), amt = +p[6];
+        if (!isFinite(amt)) continue;
+        const date = dt.slice(0, 10), time = dt.slice(11, 16);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) continue;
+        (byDay[date] = byDay[date] || {})[time] = (byDay[date][time] || 0) + amt;
+      }
+    }
+    const dates = Object.keys(byDay).sort();
+    if (dates.length) {
+      const mk = (date) => {
+        if (!date) return null;
+        let cum = 0;
+        const pts = Object.keys(byDay[date]).sort().map(t => { cum += byDay[date][t]; return { t, cum }; });
+        return { date, pts, total: cum };
+      };
+      volume = { today: mk(dates[dates.length - 1]), prev: dates.length > 1 ? mk(dates[dates.length - 2]) : null };
+    }
+  } catch (e) { /* 分时量能拿不到，页面标注 */ }
+  if (!indices && !breadth && !volume) return json({ error: "大盘数据没返回" }, 502);
+  const resp = new Response(JSON.stringify({ indices, breadth, volume }), {
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -178,6 +234,69 @@ async function handleMarket(request, ctx) {
     },
   });
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
+
+// 同花顺涨停揭秘：涨停原因题材（免登录），按日期缓存；历史7天、今日60秒
+async function handleZtReason(request, ctx, date) {
+  const cache = caches.default;
+  const cacheKey = new Request(new URL("/api/zt-reason?date=" + date, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "https://data.10jqka.com.cn/" };
+  const u = "https://data.10jqka.com.cn/dataapi/limit_up/limit_up_pool?page=1&limit=300" +
+    "&field=199112,10,9001,330323,330324,330325,9002,330329,133971,133970,1968584,3475914,9003,9004" +
+    "&filter=HS,GEM2STAR&order_field=330324&order_type=0&date=" + date.replace(/-/g, "");
+  let info = null;
+  try {
+    const r = await fetch(u, { headers, cf: { cacheTtl: 60, cacheEverything: true } });
+    if (r.ok) { const j = await r.json(); info = j && j.data && j.data.info; }
+  } catch (e) { /* 拿不到回空，页面标 — */ }
+  const map = {};
+  if (Array.isArray(info)) for (const it of info) {
+    if (it && it.code) map[it.code] = { reason: it.reason_type || "", highDays: it.high_days || "", boardType: it.limit_up_type || "" };
+  }
+  const isHistory = date < shanghaiToday();
+  const resp = new Response(JSON.stringify({ date, map }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=" + (isHistory ? 7 * 24 * 3600 : 60) + ", s-maxage=" + (isHistory ? 7 * 24 * 3600 : 60),
+      "X-Content-Type-Options": "nosniff" },
+  });
+  if (Object.keys(map).length) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  return resp;
+}
+
+// 东财个股所属板块（概念标签）：逐只 slist，服务端聚合只回前几个标签，缓存6小时
+async function handleConcepts(request, ctx, codes) {
+  const cache = caches.default;
+  const key = codes.slice().sort().join(",");
+  const cacheKey = new Request(new URL("/api/concepts?codes=" + key, request.url), request);
+  const hit = await cache.match(cacheKey);
+  if (hit) return hit;
+  const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "https://quote.eastmoney.com/" };
+  const noise = /^(HS300|CSI|上证|深证|创业板指|科创|融资融券|深股通|沪股通|转融券|标普|富时|MSCI|中证|国证|央企|国企改革$)/;
+  const map = {};
+  await Promise.all(codes.map(async (code) => {
+    try {
+      const secid = (/^[69]/.test(code) ? "1." : "0.") + code;
+      const u = "https://push2.eastmoney.com/api/qt/slist/get?fltt=2&invt=2&secid=" + secid + "&spt=3&pi=0&pz=200&po=1&fields=f12,f14,f3,f128";
+      const r = await fetch(u, { headers, cf: { cacheTtl: 21600, cacheEverything: true } });
+      if (!r.ok) return;
+      const j = await r.json();
+      let diff = j && j.data && j.data.diff;
+      if (diff && !Array.isArray(diff)) diff = Object.values(diff);
+      if (!Array.isArray(diff)) return;
+      const names = diff.map(x => x && x.f14).filter(n => n && !noise.test(n) && !/板块$/.test(n) && !/^(白酒|食品饮料)[ⅠⅡⅢⅣ]$/.test(n));
+      if (names.length) map[code] = names.slice(0, 6);
+    } catch (e) { /* 单只拿不到跳过 */ }
+  }));
+  const resp = new Response(JSON.stringify({ map }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=21600, s-maxage=21600", "X-Content-Type-Options": "nosniff" },
+  });
+  if (Object.keys(map).length) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
 
