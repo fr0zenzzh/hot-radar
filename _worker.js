@@ -367,7 +367,7 @@ async function handleTidui(request, ctx, date) {
       "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=30`,
       "X-Content-Type-Options": "nosniff" },
   });
-  if (rows.length) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  if (rows.length && contJ && cbbJ && openJ && ddJ) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
 
