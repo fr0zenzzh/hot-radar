@@ -189,7 +189,8 @@ async function handleMarket(request, ctx) {
   // 分时量能：上证+深成指数分时成交额逐分钟累计，ndays=2 含上一交易日
   try {
     const byDay = {}; // date -> {time: amountSum}
-    const trendJs = await Promise.all(["1.000001", "0.399001"].map(async secid => {
+    const fetchTrend = async secid => {
+      for (let attempt = 0; attempt < 2; attempt++)
       for (const host of ["push2his.eastmoney.com", "push2.eastmoney.com", "push2delay.eastmoney.com"]) {
         try {
           const j = await getJson("https://" + host + "/api/qt/stock/trends2/get?secid=" + secid +
@@ -198,7 +199,8 @@ async function handleMarket(request, ctx) {
         } catch (e) { /* 换下一个域名 */ }
       }
       return null;
-    }));
+    };
+    const trendJs = await Promise.all(["1.000001", "0.399001"].map(fetchTrend));
     for (const j of trendJs) {
       const trends = j && j.data && j.data.trends;
       if (!Array.isArray(trends)) continue;
