@@ -175,12 +175,12 @@ async function handleMarket(request, ctx) {
       seen += diff.length;
     };
     const pages = await Promise.all([1,2,3,4,5,6].map(pn =>
-      getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6")
+      getJson("https://push2delay.eastmoney.com/api/qt/clist/get?pn=" + pn + "&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f3,f6")
         .then(j => (j && j.data && j.data.diff) || []).catch(() => [])));
     for (const diff of pages) if (Array.isArray(diff) && diff.length) eat(diff);
     let bj = false;
     try {
-      const j = await getJson("https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:81+s:2048&fields=f3,f6");
+      const j = await getJson("https://push2delay.eastmoney.com/api/qt/clist/get?pn=1&pz=1000&po=1&np=1&ut=bd1d9ddb04089700cf9c27f6f7426281&fltt=2&invt=2&fid=f3&fs=m:0+t:81+s:2048&fields=f3,f6");
       const diff = j && j.data && j.data.diff;
       if (Array.isArray(diff) && diff.length > 50 && diff.length < 1000) { eat(diff); bj = true; }
     } catch (e) { /* 北交所拿不到，只算沪深 */ }
@@ -189,9 +189,16 @@ async function handleMarket(request, ctx) {
   // 分时量能：上证+深成指数分时成交额逐分钟累计，ndays=2 含上一交易日
   try {
     const byDay = {}; // date -> {time: amountSum}
-    const trendJs = await Promise.all(["1.000001", "0.399001"].map(secid =>
-      getJson("https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=" + secid +
-        "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=2&forcect=1").catch(() => null)));
+    const trendJs = await Promise.all(["1.000001", "0.399001"].map(async secid => {
+      for (const host of ["push2his.eastmoney.com", "push2.eastmoney.com", "push2delay.eastmoney.com"]) {
+        try {
+          const j = await getJson("https://" + host + "/api/qt/stock/trends2/get?secid=" + secid +
+            "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56,f57,f58&iscr=0&ndays=2&forcect=1");
+          if (j && j.data && Array.isArray(j.data.trends) && j.data.trends.length > 50) return j;
+        } catch (e) { /* 换下一个域名 */ }
+      }
+      return null;
+    }));
     for (const j of trendJs) {
       const trends = j && j.data && j.data.trends;
       if (!Array.isArray(trends)) continue;
