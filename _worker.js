@@ -158,8 +158,9 @@ export default {
   },
 };
 
-// 7×24快讯：六家免登录公开快讯接口服务端聚合，边缘缓存45秒。
-// 科创板日报/时报快讯/上证快讯/中证快讯/选股宝/界面网/e公司暂无可用公开接口，前端标注暂无数据。
+// 7×24快讯：免登录公开快讯接口服务端聚合，边缘缓存45秒。
+// 科创板日报/时报快讯/上证快讯/中证快讯/界面网/e公司走公开聚合接口补齐；
+// 选股宝上游聚合里没有该来源、自家接口要 token，前端标注暂无数据。
 function kxText(v){
   return String(v ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
@@ -197,6 +198,45 @@ async function kxCls(){
   return list.map(it => ({ id: "cls-" + it.id, source: "财联社", time: Number(it.ctime) || 0,
     ...kxSplit(it.title, it.content || it.brief) }));
 }
+const KX_AGG_SOURCES = { 2: "科创板日报", 3: "时报快讯", 5: "上证快讯",
+  6: "中证快讯", 12: "界面网", 13: "e公司" };
+async function kxAgg(){
+  // 公开聚合 JSON 接口（无 cookie/token）：POST stime 返回此前100条含子稿。
+  // 稀疏来源一页窗口里可能0条，并行取4个时点窗口合并去重，只取缺的6家，
+  // 其余来源已有自家接口，避免同条重复。品牌名不进页面。
+  const now = Math.floor(Date.now() / 1000);
+  const pages = await Promise.allSettled([60, -1800, -3600, -7200].map(off =>
+    fetch("https://724.guzhang.com/index", {
+      method: "POST",
+      headers: { "User-Agent": UA, "Content-Type": "application/json",
+        Referer: "https://724.guzhang.com/" },
+      body: JSON.stringify({ stime: String(now + off) }),
+      signal: AbortSignal.timeout(15000),
+    }).then(async r => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      if (!j || !Array.isArray(j.data)) throw new Error("聚合返回异常");
+      return j.data;
+    })));
+  const seen = new Set(), bySource = {};
+  let okPages = 0;
+  for (const p of pages) {
+    if (p.status !== "fulfilled") continue;
+    okPages++;
+    for (const it of p.value) {
+      const source = KX_AGG_SOURCES[it.categoryId];
+      if (!source || !it.aid || seen.has(it.aid)) continue;
+      seen.add(it.aid);
+      (bySource[source] ||= []).push({ id: "agg-" + it.aid, source,
+        time: Number(it.ptime_show) || Number(it.ctime) || 0,
+        ...kxSplit(it.title, it.content) });
+    }
+  }
+  if (!okPages) throw new Error("聚合接口没返回");
+  for (const k of Object.keys(bySource))
+    bySource[k] = bySource[k].sort((a, b) => b.time - a.time).slice(0, 30);
+  return bySource;
+}
 async function handleKuaixun(request, ctx){
   const cache = caches.default;
   const cacheKey = new Request(new URL("/api/kuaixun", request.url), request);
@@ -222,16 +262,26 @@ async function handleKuaixun(request, ctx){
       .then(j => (j.result || []).map(it => ({ id: "glh-" + it.id, source: "格隆汇",
         time: Number(it.createTime) || 0, ...kxSplit(it.title, it.content) })))],
   ];
+  jobs.push(["__agg", kxAgg()]);
   const settled = await Promise.allSettled(jobs.map(j => j[1]));
   const items = [], sources = [];
   settled.forEach((r, i) => {
+    if (jobs[i][0] === "__agg") {
+      const bySource = r.status === "fulfilled" ? r.value : {};
+      for (const name of Object.values(KX_AGG_SOURCES)) {
+        const list = (bySource[name] || []).filter(x => x.title || x.body);
+        sources.push({ name, ok: r.status === "fulfilled", count: list.length });
+        items.push(...list);
+      }
+      return;
+    }
     const ok = r.status === "fulfilled" && Array.isArray(r.value) && r.value.length > 0;
     sources.push({ name: jobs[i][0], ok, count: ok ? r.value.length : 0 });
     if (ok) items.push(...r.value.filter(x => x.title || x.body));
   });
   if (!items.length) return json({ error: "快讯数据源都没返回，稍后重试", sources }, 502);
   items.sort((a, b) => b.time - a.time);
-  const resp = json({ items: items.slice(0, 160), sources,
+  const resp = json({ items: items.slice(0, 300), sources,
     updated: new Date().toISOString() });
   resp.headers.set("Cache-Control", "public, max-age=45, s-maxage=45, stale-while-revalidate=60");
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));

@@ -2010,7 +2010,7 @@ window.addEventListener("resize", () => { if (bkChartInst) bkChartInst.resize();
 
 // ---- 7×24快讯（按截图结构自己实现：多源聚合 + 来源勾选 + 语音播报）----
 const KX_SOURCES = ["科创板日报","时报快讯","东方财富","上证快讯","中证快讯","选股宝","同花顺","财联社","新浪财经","界面网","e公司","华尔街见闻","格隆汇"];
-const KX_LIVE = ["东方财富","同花顺","财联社","新浪财经","华尔街见闻","格隆汇"];
+const KX_LIVE = ["科创板日报","时报快讯","东方财富","上证快讯","中证快讯","同花顺","财联社","新浪财经","界面网","e公司","华尔街见闻","格隆汇"];
 let KX = null, kxLoading = false, kxVoice = false, kxBg = false, kxSeen = new Set(), kxFresh = new Set(), kxNewCount = 0;
 const kxChecked = new Set(KX_LIVE);
 function kxClock(ts){
@@ -2086,7 +2086,7 @@ function renderKuaixun(){
       <div class="kx-srcs">${srcHtml}</div>
       <div class="kx-list">${itemsHtml}</div>
     </div>
-    <div class="comp-note">口径：已接通东方财富、同花顺、财联社、新浪财经、华尔街见闻、格隆汇六家免登录公开快讯，按时间倒序合并，同一消息多家都会出现；科创板日报、时报快讯、上证快讯、中证快讯、选股宝、界面网、e公司暂无可用公开接口，勾选保留并标注暂无数据。语音播报读新到标题，默认关，点开才读；后台播报勾上后切走页签也继续读（浏览器切后台可能限流）。</div>`;
+    <div class="comp-note">口径：已接通十二家免登录公开快讯（科创板日报、时报快讯、东方财富、上证快讯、中证快讯、同花顺、财联社、新浪财经、界面网、e公司、华尔街见闻、格隆汇），按时间倒序合并，同一消息多家都会出现；选股宝暂无可用公开接口，勾选保留并标注暂无数据。语音播报读新到标题，默认关，点开才读；后台播报勾上后切走页签也继续读（浏览器切后台可能限流）。</div>`;
   const nl = document.querySelector("#kxBody .kx-list");
   if (nl && scroll) nl.scrollTop = scroll;
   $("kxRefresh").onclick = () => loadKuaixun(true);
