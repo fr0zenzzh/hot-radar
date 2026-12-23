@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="八家平台人气榜综合排名，得分、平台名次、概念标签与上榜数一眼看清">
 <title>人气雷达 by 空闲</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("radar-theme")==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   body { font-family:"Microsoft YaHei","微软雅黑",-apple-system,sans-serif; background:#f2f2f7; color:#1c1c1e; font-size:13px; line-height:1.45; padding:16px; user-select:none; cursor:default; }
@@ -564,74 +565,75 @@
     header.card > div:first-child{min-width:0;width:100%}
     header h1{gap:8px}
   }
-  /* 深色专业风格（2026-12-23）：选中态橙色不用绿色；浅色版备份 hot-radar-web-backup-20261223-1819-dark */
-  :root{--ink:#e6ebf5;--muted:#94a0b5;--line:rgba(148,163,184,.16);--accent:#f5820b;--accent-ink:#ffb066;--focus:#4da3ff}
-  body{background:#070b16;color:#e6ebf5}
-  .card,.yd-subtabs,.lh-stat,.seatbox,.qx-topbar,.qx-chart-card,.qx-panel,.qx-hero,.zz-topbar,.zz-card,.bk-side,.bk-card,.kx-topbar,.kx-card,.fx-topbar,.fx-col{background:#0e1526;border:1px solid rgba(148,163,184,.14);box-shadow:0 6px 24px rgba(0,0,0,.35)}
-  .title-main{color:#f2f5fb}
-  .title-by{color:#94a0b5}
-  .sub,.res-head .d,.lh-head .d,.comp-note,.lh-note,.yd-note,.foot,.code,.boards,.lh .reason,.yd .topic,.yd .tip,.hmseat,.lh-stock-sub,.kx-time,.kx-wait,.fx-status,.fx-col-head .m,.linksel,.qx-dist .row,.qx-panel .ph .src,.qx-scale,.qx-desc,.zz-meta,.zz-code,.bk-card-head .d,.heat,.space,.flat,.empty,.loading{color:#94a0b5}
-  .res-head .t,.lh-stat .v,.qx-topbar .t,.qx-panel .ph,.qx-cell b,.qx-topstats,.zz-topbar .t,.zz-topbar .sum b,.zz-name,.bk-side-head .t,.bk-card-head .t,.bk-name,.kx-topbar .t,.kx-card-head .t,.kx-title,.fx-topbar .t,.fx-col-head .n,.fx-date,.yd-name,.name,.comp-table td.plat,.seatmeta span,.qx-date,.qx-cycle,.qx-legend,.zz-group .gmeta,.lh-stat .k{color:#e6ebf5}
-  .kx-body,.fx-reason,.zz-detailrow td,.zz-reason,.hmamt,.idtype{color:#c3cbdb}
-  .res-head,.fx-col-head,.kx-srcs{border-bottom-color:rgba(148,163,184,.14)}
-  th{color:#8b96ab}
-  td{border-top-color:rgba(148,163,184,.10)}
-  tr.row:hover td{background:rgba(77,163,255,.08)!important}
-  .rank{color:#94a0b5;background:rgba(148,163,184,.12)}
-  .rank.r1{background:#f5c542;color:#5c3d00}
-  .rank.r2{background:#3b465e;color:#dbe3f2}
-  .rank.r3{background:#b4713a;color:#fff3e6}
-  input[type=text],input[type=date],select{background:#16203a;color:#e6ebf5;border:1px solid rgba(148,163,184,.18)}
-  input[type=text]::placeholder{color:#6f7b92}
-  input[type=text]:focus,input[type=date]:focus,select:focus{background:#16203a;border-color:#4da3ff;box-shadow:0 0 0 3px rgba(77,163,255,.25)}
-  button{background:#1a2745;color:#dbe3f2}
-  button:hover{filter:brightness(1.15)}
-  button.primary{background:#f5820b;color:#fff}
-  .tabs{background:#0a1120;border:1px solid rgba(148,163,184,.12)}
-  .tabs button{background:#16203a;color:#c3cbdb}
-  .tabs button.on,.yd-subtabs button.on,.comp-limits button.on,.zz-controls button.on,.bk-tools button.on,.kx-voice.on{background:rgba(245,130,11,.14);color:#ffb066;border-color:#f5820b;box-shadow:0 0 0 1px rgba(245,130,11,.35),0 2px 10px rgba(245,130,11,.18);font-weight:800}
-  .yd-subtabs button,.comp-limits button{background:#16203a;color:#c3cbdb}
-  .yd-filters button.on,.lh-filters button.on{background:#f5820b;color:#fff}
-  .histbtn{background:#f5820b;color:#fff}
-  .seatmeta span{background:#16203a;box-shadow:none;border:1px solid rgba(148,163,184,.16)}
-  tr.seatrow td{background:#0a1120}
-  .zz-table th,.bk-table th,.fx-table th{background:#131d33;color:#8b96ab}
-  .zz-detailrow td{background:#0a1120}
-  .zz-group td{background:rgba(245,130,11,.10);border-top-color:rgba(245,130,11,.30)}
-  .qx-cell{background:#131d33;border-color:rgba(148,163,184,.14);color:#94a0b5}
-  .qx-marker{background:#f2f5fb;box-shadow:0 0 0 2px #0e1526}
-  .kx-pill,.kx-count,.fx-src{background:#131d33;border-color:rgba(148,163,184,.16);color:#94a0b5}
-  .kx-item{border-bottom-color:rgba(148,163,184,.10)}
-  .kx-item.fresh{background:rgba(245,130,11,.08)}
-  .kx-src,.kx-bg{color:#c3cbdb}
-  .kx-src.off{color:#5d687e}
-  .bk-row.cur{background:rgba(245,130,11,.12);box-shadow:inset 0 0 0 1px rgba(245,130,11,.45)}
-  .fx-table tr.row.hl td{background:rgba(245,130,11,.12)!important}
-  .concept-tag,.yd-tag,.kx-tag{background:rgba(245,130,11,.13);color:#ffb066;border-color:rgba(245,130,11,.40)}
-  .tagmon,.lianban,.zz-status,.zz-board,.bk-zt,.fx-tag.pos,.comp-table td.plat .pr.top{background:rgba(225,29,72,.18);color:#fb8fab;border-color:rgba(225,29,72,.45)}
-  .lianban.first,.zz-board.days,.zz-status.zb,.fx-tag.mid,.period.d3{background:rgba(245,130,11,.15);color:#ffb066;border-color:rgba(245,130,11,.45)}
-  .period{background:rgba(124,58,237,.22);color:#c4b5fd}
-  .fx-tag.neg{background:rgba(37,99,235,.20);color:#93c5fd;border-color:rgba(37,99,235,.50)}
-  .comp-table td.plat .pr{background:rgba(148,163,184,.14)}
-  .comp-table td.plat .none{color:#4c576e}
-  .score{color:#ff9a3d}
-  .comp-cnt{color:#6cb2ff}
-  .up{color:#fb7185}
-  .down{color:#4ade80}
-  .sub .err,.fx-status .err{color:#fb7185}
-  .lh-total-grid .seatbox .sh .go{background:rgba(148,163,184,.18);color:#dbe3f2}
-  #toast{background:rgba(22,32,58,.96);color:#e6ebf5;border:1px solid rgba(148,163,184,.25)}
-  .zz-tag,.lb-broken{background:rgba(148,163,184,.14);color:#c3cbdb;border-color:rgba(148,163,184,.25)}
-  ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-thumb{background:#2a3858;border-radius:5px}
-  ::-webkit-scrollbar-track{background:#0a1120}
+  /* 深色专业风格（2026-12-23）：选中态橙色不用绿色；浅色/深色切换，默认深色，浅色为原版样式 */
+  html[data-theme="dark"]{--ink:#e6ebf5;--muted:#94a0b5;--line:rgba(148,163,184,.16);--accent:#f5820b;--accent-ink:#ffb066;--focus:#4da3ff}
+  html[data-theme="dark"] body{background:#070b16;color:#e6ebf5}
+  html[data-theme="dark"] .card,html[data-theme="dark"] .yd-subtabs,html[data-theme="dark"] .lh-stat,html[data-theme="dark"] .seatbox,html[data-theme="dark"] .qx-topbar,html[data-theme="dark"] .qx-chart-card,html[data-theme="dark"] .qx-panel,html[data-theme="dark"] .qx-hero,html[data-theme="dark"] .zz-topbar,html[data-theme="dark"] .zz-card,html[data-theme="dark"] .bk-side,html[data-theme="dark"] .bk-card,html[data-theme="dark"] .kx-topbar,html[data-theme="dark"] .kx-card,html[data-theme="dark"] .fx-topbar,html[data-theme="dark"] .fx-col{background:#0e1526;border:1px solid rgba(148,163,184,.14);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+  html[data-theme="dark"] .title-main{color:#f2f5fb}
+  html[data-theme="dark"] .title-by{color:#94a0b5}
+  html[data-theme="dark"] .sub,html[data-theme="dark"] .res-head .d,html[data-theme="dark"] .lh-head .d,html[data-theme="dark"] .comp-note,html[data-theme="dark"] .lh-note,html[data-theme="dark"] .yd-note,html[data-theme="dark"] .foot,html[data-theme="dark"] .code,html[data-theme="dark"] .boards,html[data-theme="dark"] .lh .reason,html[data-theme="dark"] .yd .topic,html[data-theme="dark"] .yd .tip,html[data-theme="dark"] .hmseat,html[data-theme="dark"] .lh-stock-sub,html[data-theme="dark"] .kx-time,html[data-theme="dark"] .kx-wait,html[data-theme="dark"] .fx-status,html[data-theme="dark"] .fx-col-head .m,html[data-theme="dark"] .linksel,html[data-theme="dark"] .qx-dist .row,html[data-theme="dark"] .qx-panel .ph .src,html[data-theme="dark"] .qx-scale,html[data-theme="dark"] .qx-desc,html[data-theme="dark"] .zz-meta,html[data-theme="dark"] .zz-code,html[data-theme="dark"] .bk-card-head .d,html[data-theme="dark"] .heat,html[data-theme="dark"] .space,html[data-theme="dark"] .flat,html[data-theme="dark"] .empty,html[data-theme="dark"] .loading{color:#94a0b5}
+  html[data-theme="dark"] .res-head .t,html[data-theme="dark"] .lh-stat .v,html[data-theme="dark"] .qx-topbar .t,html[data-theme="dark"] .qx-panel .ph,html[data-theme="dark"] .qx-cell b,html[data-theme="dark"] .qx-topstats,html[data-theme="dark"] .zz-topbar .t,html[data-theme="dark"] .zz-topbar .sum b,html[data-theme="dark"] .zz-name,html[data-theme="dark"] .bk-side-head .t,html[data-theme="dark"] .bk-card-head .t,html[data-theme="dark"] .bk-name,html[data-theme="dark"] .kx-topbar .t,html[data-theme="dark"] .kx-card-head .t,html[data-theme="dark"] .kx-title,html[data-theme="dark"] .fx-topbar .t,html[data-theme="dark"] .fx-col-head .n,html[data-theme="dark"] .fx-date,html[data-theme="dark"] .yd-name,html[data-theme="dark"] .name,html[data-theme="dark"] .comp-table td.plat,html[data-theme="dark"] .seatmeta span,html[data-theme="dark"] .qx-date,html[data-theme="dark"] .qx-cycle,html[data-theme="dark"] .qx-legend,html[data-theme="dark"] .zz-group .gmeta,html[data-theme="dark"] .lh-stat .k{color:#e6ebf5}
+  html[data-theme="dark"] .kx-body,html[data-theme="dark"] .fx-reason,html[data-theme="dark"] .zz-detailrow td,html[data-theme="dark"] .zz-reason,html[data-theme="dark"] .hmamt,html[data-theme="dark"] .idtype{color:#c3cbdb}
+  html[data-theme="dark"] .res-head,html[data-theme="dark"] .fx-col-head,html[data-theme="dark"] .kx-srcs{border-bottom-color:rgba(148,163,184,.14)}
+  html[data-theme="dark"] th{color:#8b96ab}
+  html[data-theme="dark"] td{border-top-color:rgba(148,163,184,.10)}
+  html[data-theme="dark"] tr.row:hover td{background:rgba(77,163,255,.08)!important}
+  html[data-theme="dark"] .rank{color:#94a0b5;background:rgba(148,163,184,.12)}
+  html[data-theme="dark"] .rank.r1{background:#f5c542;color:#5c3d00}
+  html[data-theme="dark"] .rank.r2{background:#3b465e;color:#dbe3f2}
+  html[data-theme="dark"] .rank.r3{background:#b4713a;color:#fff3e6}
+  html[data-theme="dark"] input[type=text],html[data-theme="dark"] input[type=date],html[data-theme="dark"] select{background:#16203a;color:#e6ebf5;border:1px solid rgba(148,163,184,.18)}
+  html[data-theme="dark"] input[type=text]::placeholder{color:#6f7b92}
+  html[data-theme="dark"] input[type=text]:focus,html[data-theme="dark"] input[type=date]:focus,html[data-theme="dark"] select:focus{background:#16203a;border-color:#4da3ff;box-shadow:0 0 0 3px rgba(77,163,255,.25)}
+  html[data-theme="dark"] button{background:#1a2745;color:#dbe3f2}
+  html[data-theme="dark"] button:hover{filter:brightness(1.15)}
+  html[data-theme="dark"] button.primary{background:#f5820b;color:#fff}
+  html[data-theme="dark"] .tabs{background:#0a1120;border:1px solid rgba(148,163,184,.12)}
+  html[data-theme="dark"] .tabs button{background:#16203a;color:#c3cbdb}
+  html[data-theme="dark"] .tabs button.on,html[data-theme="dark"] .yd-subtabs button.on,html[data-theme="dark"] .comp-limits button.on,html[data-theme="dark"] .zz-controls button.on,html[data-theme="dark"] .bk-tools button.on,html[data-theme="dark"] .kx-voice.on{background:rgba(245,130,11,.14);color:#ffb066;border-color:#f5820b;box-shadow:0 0 0 1px rgba(245,130,11,.35),0 2px 10px rgba(245,130,11,.18);font-weight:800}
+  html[data-theme="dark"] .yd-subtabs button,html[data-theme="dark"] .comp-limits button{background:#16203a;color:#c3cbdb}
+  html[data-theme="dark"] .yd-filters button.on,html[data-theme="dark"] .lh-filters button.on{background:#f5820b;color:#fff}
+  html[data-theme="dark"] .histbtn{background:#f5820b;color:#fff}
+  html[data-theme="dark"] .seatmeta span{background:#16203a;box-shadow:none;border:1px solid rgba(148,163,184,.16)}
+  html[data-theme="dark"] tr.seatrow td{background:#0a1120}
+  html[data-theme="dark"] .zz-table th,html[data-theme="dark"] .bk-table th,html[data-theme="dark"] .fx-table th{background:#131d33;color:#8b96ab}
+  html[data-theme="dark"] .zz-detailrow td{background:#0a1120}
+  html[data-theme="dark"] .zz-group td{background:rgba(245,130,11,.10);border-top-color:rgba(245,130,11,.30)}
+  html[data-theme="dark"] .qx-cell{background:#131d33;border-color:rgba(148,163,184,.14);color:#94a0b5}
+  html[data-theme="dark"] .qx-marker{background:#f2f5fb;box-shadow:0 0 0 2px #0e1526}
+  html[data-theme="dark"] .kx-pill,html[data-theme="dark"] .kx-count,html[data-theme="dark"] .fx-src{background:#131d33;border-color:rgba(148,163,184,.16);color:#94a0b5}
+  html[data-theme="dark"] .kx-item{border-bottom-color:rgba(148,163,184,.10)}
+  html[data-theme="dark"] .kx-item.fresh{background:rgba(245,130,11,.08)}
+  html[data-theme="dark"] .kx-src,html[data-theme="dark"] .kx-bg{color:#c3cbdb}
+  html[data-theme="dark"] .kx-src.off{color:#5d687e}
+  html[data-theme="dark"] .bk-row.cur{background:rgba(245,130,11,.12);box-shadow:inset 0 0 0 1px rgba(245,130,11,.45)}
+  html[data-theme="dark"] .fx-table tr.row.hl td{background:rgba(245,130,11,.12)!important}
+  html[data-theme="dark"] .concept-tag,html[data-theme="dark"] .yd-tag,html[data-theme="dark"] .kx-tag{background:rgba(245,130,11,.13);color:#ffb066;border-color:rgba(245,130,11,.40)}
+  html[data-theme="dark"] .tagmon,html[data-theme="dark"] .lianban,html[data-theme="dark"] .zz-status,html[data-theme="dark"] .zz-board,html[data-theme="dark"] .bk-zt,html[data-theme="dark"] .fx-tag.pos,html[data-theme="dark"] .comp-table td.plat .pr.top{background:rgba(225,29,72,.18);color:#fb8fab;border-color:rgba(225,29,72,.45)}
+  html[data-theme="dark"] .lianban.first,html[data-theme="dark"] .zz-board.days,html[data-theme="dark"] .zz-status.zb,html[data-theme="dark"] .fx-tag.mid,html[data-theme="dark"] .period.d3{background:rgba(245,130,11,.15);color:#ffb066;border-color:rgba(245,130,11,.45)}
+  html[data-theme="dark"] .period{background:rgba(124,58,237,.22);color:#c4b5fd}
+  html[data-theme="dark"] .fx-tag.neg{background:rgba(37,99,235,.20);color:#93c5fd;border-color:rgba(37,99,235,.50)}
+  html[data-theme="dark"] .comp-table td.plat .pr{background:rgba(148,163,184,.14)}
+  html[data-theme="dark"] .comp-table td.plat .none{color:#4c576e}
+  html[data-theme="dark"] .score{color:#ff9a3d}
+  html[data-theme="dark"] .comp-cnt{color:#6cb2ff}
+  html[data-theme="dark"] .up{color:#fb7185}
+  html[data-theme="dark"] .down{color:#4ade80}
+  html[data-theme="dark"] .sub .err,html[data-theme="dark"] .fx-status .err{color:#fb7185}
+  html[data-theme="dark"] .lh-total-grid .seatbox .sh .go{background:rgba(148,163,184,.18);color:#dbe3f2}
+  html[data-theme="dark"] #toast{background:rgba(22,32,58,.96);color:#e6ebf5;border:1px solid rgba(148,163,184,.25)}
+  html[data-theme="dark"] .zz-tag,html[data-theme="dark"] .lb-broken{background:rgba(148,163,184,.14);color:#c3cbdb;border-color:rgba(148,163,184,.25)}
+  html[data-theme="dark"] ::-webkit-scrollbar{width:10px;height:10px}
+  html[data-theme="dark"] ::-webkit-scrollbar-thumb{background:#2a3858;border-radius:5px}
+  html[data-theme="dark"] ::-webkit-scrollbar-track{background:#0a1120}
   @media (max-width:1024px){
-    .card,.yd-subtabs,.lh-stat,.seatbox,.seatmeta span{box-shadow:none;border:1px solid rgba(148,163,184,.14)}
-    .tabs button.on,.yd-subtabs button.on,.comp-limits button.on{box-shadow:0 0 0 1px rgba(245,130,11,.35)}
-    tr.row:hover td{background:transparent!important}
-    .tablewrap th:first-child,.tablewrap td:first-child,#resBody .comp-table th:nth-child(2),#resBody .comp-table td:nth-child(2){background:#0e1526;border-right:1px solid rgba(148,163,184,.16)}
-    #resBody .comp-table thead th:nth-child(2),.tablewrap thead th:first-child{background:#131d33}
+    html[data-theme="dark"] .card,html[data-theme="dark"] .yd-subtabs,html[data-theme="dark"] .lh-stat,html[data-theme="dark"] .seatbox,html[data-theme="dark"] .seatmeta span{box-shadow:none;border:1px solid rgba(148,163,184,.14)}
+    html[data-theme="dark"] .tabs button.on,html[data-theme="dark"] .yd-subtabs button.on,html[data-theme="dark"] .comp-limits button.on{box-shadow:0 0 0 1px rgba(245,130,11,.35)}
+    html[data-theme="dark"] tr.row:hover td{background:transparent!important}
+    html[data-theme="dark"] .tablewrap th:first-child,html[data-theme="dark"] .tablewrap td:first-child,html[data-theme="dark"] #resBody .comp-table th:nth-child(2),html[data-theme="dark"] #resBody .comp-table td:nth-child(2){background:#0e1526;border-right:1px solid rgba(148,163,184,.16)}
+    html[data-theme="dark"] #resBody .comp-table thead th:nth-child(2),html[data-theme="dark"] .tablewrap thead th:first-child{background:#131d33}
   }
+  #themeBtn{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -654,6 +656,7 @@
     <button id="tabKuaixun">7×24快讯</button>
   </div>
   <div class="searchbox">
+    <button id="themeBtn" title="切换浅色/深色">浅色</button>
     <input type="text" id="q" placeholder="股票名或代码">
     <button id="clearBtn">清除</button>
     <button id="refreshBtn" class="primary">立即刷新</button>
@@ -727,14 +730,27 @@
 
 <script src="/echarts.min.js"></script>
 <script>
-const PALETTE = [
+const PALETTE_LIGHT = [
+  ["#fef3c7","#92400e","#d97706"], ["#ffe4e6","#9f1239","#e11d48"],
+  ["#ffedd5","#9a3412","#ea580c"], ["#ccfbf1","#115e59","#0d9488"],
+  ["#dbeafe","#1e40af","#2563eb"], ["#ede9fe","#5b21b6","#7c3aed"],
+  ["#fce7f3","#9d174d","#db2777"], ["#d1fae5","#065f46","#059669"],
+  ["#ffe4e6","#881337","#be123c"], ["#e0e7ff","#3730a3","#4f46e5"],
+  ["#fef3c7","#78350f","#b45309"], ["#fee2e2","#991b1b","#dc2626"]
+];
+const IS_DARK = document.documentElement.dataset.theme !== "light";
+const MUTED = IS_DARK ? "#94a0b5" : "#6e6e73";
+const CHART_TXT = IS_DARK ? "#c3cbdb" : "#3a3a3c";
+const CHART_SPLIT = IS_DARK ? "rgba(148,163,184,.14)" : "rgba(60,60,67,.10)";
+const PALETTE_DARK = [
   ["rgba(217,119,6,.20)","#fbbf24","#d97706"], ["rgba(225,29,72,.20)","#fb8fab","#e11d48"],
   ["rgba(234,88,12,.20)","#ffb066","#ea580c"], ["rgba(13,148,136,.22)","#5eead4","#0d9488"],
   ["rgba(37,99,235,.22)","#93c5fd","#2563eb"], ["rgba(124,58,237,.24)","#c4b5fd","#7c3aed"],
   ["rgba(219,39,119,.20)","#f9a8d4","#db2777"], ["rgba(5,150,105,.22)","#6ee7b7","#059669"],
   ["rgba(190,18,60,.22)","#fda4af","#be123c"], ["rgba(79,70,229,.24)","#a5b4fc","#4f46e5"],
   ["rgba(180,83,9,.22)","#fcd34d","#b45309"], ["rgba(220,38,38,.20)","#fca5a5","#dc2626"]
-];
+ ];
+const PALETTE = IS_DARK ? PALETTE_DARK : PALETTE_LIGHT;
 let DATA = null, query = "", refreshing = false, toastTimer = null, compLimit = 50;
 
 const $ = id => document.getElementById(id);
@@ -963,7 +979,7 @@ function lhFiltersHtml(){
     <button data-lhshift="-1">‹ 前一天</button>
     <span style="font-weight:700;font-size:13px">${esc(LH.date || "")}</span>
     <button data-lhshift="1">后一天 ›</button>
-    <span class="sep"></span><span style="color:#94a0b5;font-size:12px">点表头可按涨幅 / 净额排序</span></div>`;
+    <span class="sep"></span><span style="color:${MUTED};font-size:12px">点表头可按涨幅 / 净额排序</span></div>`;
 }
 function renderLhStats(){
   const stocks = LH.stocks.filter(lhPeriodOk);
@@ -1895,7 +1911,7 @@ function drawQxChart(ths){
   qxChartInst.setOption({
     animation: false,
     grid: {left: 62, right: 78, top: 42, bottom: 58},
-    legend: {bottom: 4, textStyle: {color: "#c3cbdb", fontSize: 12},
+    legend: {bottom: 4, textStyle: {color: CHART_TXT, fontSize: 12},
       data: ["今日较昨日量能变化", "今日实际量能", "昨日实际量能"]},
     tooltip: {trigger: "axis", formatter: ps => {
       const i = ps[0].dataIndex;
@@ -1904,14 +1920,14 @@ function drawQxChart(ths){
         + "<br>今日实际量能 " + f(today[i]) + "<br>昨日实际量能 " + f(prev[i]);
     }},
     xAxis: {type: "category", data: labels, boundaryGap: false,
-      axisLabel: {color: "#94a0b5", interval: 29, hideOverlap: true},
+      axisLabel: {color: MUTED, interval: 29, hideOverlap: true},
       axisLine: {lineStyle: {color: "rgba(60,60,67,.25)"}}},
     yAxis: [
       {type: "value", name: "量能变化 (%)", nameTextStyle: {color: "#0d9488"},
-       axisLabel: {color: "#94a0b5", formatter: "{value}%"},
-       splitLine: {lineStyle: {color: "rgba(148,163,184,.14)", type: "dashed"}}},
+       axisLabel: {color: MUTED, formatter: "{value}%"},
+       splitLine: {lineStyle: {color: CHART_SPLIT, type: "dashed"}}},
       {type: "value", name: "实际量能 (元)", nameTextStyle: {color: "#2563eb"},
-       axisLabel: {color: "#94a0b5", formatter: v => Math.round(v / 1e8) + "亿"},
+       axisLabel: {color: MUTED, formatter: v => Math.round(v / 1e8) + "亿"},
        splitLine: {show: false}}
     ],
     series: [
@@ -2085,7 +2101,7 @@ function renderBankuan(){
           <td>${m.rank ? `<span class="bk-rank">${esc(m.rank)}</span>` : '<span class="heat">-</span>'}</td>
           <td class="num money">${m.price === null ? "—" : m.price.toFixed(2)}</td>
           <td class="num">${chg(m.change)}</td>
-          <td class="num money" style="color:${m.turnover > 20 ? "#d70015" : m.turnover > 10 ? "#ea580c" : "#94a0b5"}">${m.turnover === null ? "—" : m.turnover.toFixed(2)}</td>
+          <td class="num money" style="color:${m.turnover > 20 ? "#d70015" : m.turnover > 10 ? "#ea580c" : MUTED}">${m.turnover === null ? "—" : m.turnover.toFixed(2)}</td>
           <td class="num money">${sealFmt(m.seal)}</td>
           <td class="num money ${m.net > 0 ? "up" : m.net < 0 ? "down" : "flat"}">${bkYi(m.net)}</td>
           <td>${m.board ? `<span class="bk-board">${esc(m.board)}</span>` : '<span class="heat">-</span>'}</td>
@@ -2166,14 +2182,14 @@ function drawBkChart(){
   bkChartInst.setOption({
     animation: false,
     title: capped ? { text: "勾选超过12个，只画净流入绝对值最大的12条", right: 12, top: 2,
-      textStyle: { fontSize: 11, color: "#94a0b5", fontWeight: 500 } } : undefined,
+      textStyle: { fontSize: 11, color: MUTED, fontWeight: 500 } } : undefined,
     grid: { left: 56, right: 150, top: 30, bottom: 34 },
     tooltip: { trigger: "axis", valueFormatter: v => v === null ? "—" : v.toFixed(2) + "亿" },
     xAxis: { type: "category", data: labels, boundaryGap: false,
-      axisLabel: { color: "#94a0b5", hideOverlap: true },
+      axisLabel: { color: MUTED, hideOverlap: true },
       axisLine: { lineStyle: { color: "rgba(60,60,67,.25)" } } },
-    yAxis: { type: "value", axisLabel: { color: "#94a0b5", formatter: "{value}亿" },
-      splitLine: { lineStyle: { color: "rgba(148,163,184,.14)", type: "dashed" } } },
+    yAxis: { type: "value", axisLabel: { color: MUTED, formatter: "{value}亿" },
+      splitLine: { lineStyle: { color: CHART_SPLIT, type: "dashed" } } },
     series,
   });
 }
@@ -2582,6 +2598,13 @@ function showTab(tab){
   if (tab === "bankuan") loadBankuan(false);
   if (tab === "kuaixun") loadKuaixun(false);
 }
+
+// 浅色/深色切换：记住选择，默认深色；切换后刷新并回到当前页签
+$("themeBtn").textContent = IS_DARK ? "浅色" : "深色";
+$("themeBtn").onclick = () => {
+  try{ localStorage.setItem("radar-theme", IS_DARK ? "light" : "dark"); sessionStorage.setItem("radar-tab", currentTab); }catch(e){}
+  location.reload();
+};
 $("tabHot").onclick = () => showTab("hot");
 $("tabLonghu").onclick = () => showTab("longhu");
 $("tabYidong").onclick = () => showTab("yidong");
@@ -2721,6 +2744,7 @@ function autoTick(){
 }
 
 refresh(false);
+try{ const _t=sessionStorage.getItem("radar-tab"); if(_t && _t!=="hot"){ sessionStorage.removeItem("radar-tab"); showTab(_t); } }catch(e){}
 let timer = setInterval(autoTick, 30000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!(kxVoice && kxBg)) clearInterval(timer); }
