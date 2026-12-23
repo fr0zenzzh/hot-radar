@@ -149,16 +149,16 @@ async function handleMarket(request, ctx) {
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9", Referer: "https://quote.eastmoney.com/" };
   const getJson = async (u) => {
-    const r = await fetch(u, { headers, signal: AbortSignal.timeout(9000), cf: { cacheTtl: 60, cacheEverything: true } });
+    const r = await fetch(u, { headers, signal: AbortSignal.timeout(7000), cf: { cacheTtl: 60, cacheEverything: true } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
   let indices = null, breadth = null, volume = null;
-  try {
+  await Promise.all([(async () => { try {
     const j = await getJson("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f4,f6,f12,f14,f104,f105,f106&secids=1.000001,0.399001,0.399006,1.000688");
     const diff = j && j.data && j.data.diff;
     if (Array.isArray(diff) && diff.length) indices = diff;
-  } catch (e) { /* 指数拿不到，页面标注 */ }
+  } catch (e) { /* 指数拿不到，页面标注 */ } })(), (async () => {
   // 全市场涨跌家数 + 涨跌幅分布分桶（沪深 + 北交所尝试合并，北交所拿不到不影响沪深）
   try {
     let up = 0, down = 0, flat = 0, suspended = 0, amount = 0, seen = 0;
@@ -185,13 +185,7 @@ async function handleMarket(request, ctx) {
       if (Array.isArray(diff) && diff.length > 50 && diff.length < 1000) { eat(diff); bj = true; }
     } catch (e) { /* 北交所拿不到，只算沪深 */ }
     if (seen > 1000) breadth = { up, down, flat, suspended, total: up + down + flat, amount, dist, bj };
-  } catch (e) { /* 涨跌家数拿不到，页面标注 */ }
-  if (!breadth && indices && indices.length >= 2 && isFinite(+indices[0].f104) && isFinite(+indices[1].f104)) {
-    const up = (+indices[0].f104 || 0) + (+indices[1].f104 || 0);
-    const down = (+indices[0].f105 || 0) + (+indices[1].f105 || 0);
-    const flat = (+indices[0].f106 || 0) + (+indices[1].f106 || 0);
-    if (up + down + flat > 1000) breadth = { up, down, flat, suspended: null, total: up + down + flat, amount: null, dist: null, bj: false };
-  }
+  } catch (e) { /* 涨跌家数拿不到，页面标注 */ } })(), (async () => {
   // 分时量能：上证+深成指数分时成交额逐分钟累计，ndays=2 含上一交易日
   try {
     const byDay = {}; // date -> {time: amountSum}
@@ -221,7 +215,13 @@ async function handleMarket(request, ctx) {
       };
       volume = { today: mk(dates[dates.length - 1]), prev: dates.length > 1 ? mk(dates[dates.length - 2]) : null };
     }
-  } catch (e) { /* 分时量能拿不到，页面标注 */ }
+  } catch (e) { /* 分时量能拿不到，页面标注 */ } })()]);
+  if (!breadth && indices && indices.length >= 2 && isFinite(+indices[0].f104) && isFinite(+indices[1].f104)) {
+    const up = (+indices[0].f104 || 0) + (+indices[1].f104 || 0);
+    const down = (+indices[0].f105 || 0) + (+indices[1].f105 || 0);
+    const flat = (+indices[0].f106 || 0) + (+indices[1].f106 || 0);
+    if (up + down + flat > 1000) breadth = { up, down, flat, suspended: null, total: up + down + flat, amount: null, dist: null, bj: false };
+  }
   if (!indices && !breadth && !volume) return json({ error: "大盘数据没返回" }, 502);
   const resp = new Response(JSON.stringify({ indices, breadth, volume }), {
     status: 200,
