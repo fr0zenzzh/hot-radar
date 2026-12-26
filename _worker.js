@@ -17,24 +17,41 @@ const YIDONG_METHODS = {
 const STATS_PW_HASH = "aee9d983cb413e03ec97e4e361931fe9414d6cebca1b6327c1250edac26d049c";
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// CPU 优化（2026-12-26）：免费版 10ms CPU/请求。非交易时段数据不变，
+// 缓存拉长到分钟级；缓存键带交易时段桶，开盘自动切桶不会吃到盘前旧缓存。
+const SH_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai",
+  weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+let _tradingMemo = { min: -1, val: false };
+function inTrading() {
+  const min = Math.floor(Date.now() / 60000);
+  if (_tradingMemo.min === min) return _tradingMemo.val;
+  const p = SH_FMT.formatToParts(new Date());
+  const g = (k) => (p.find((x) => x.type === k) || {}).value || "";
+  const hm = g("hour") + g("minute");
+  const val = g("weekday") !== "Sat" && g("weekday") !== "Sun" &&
+    ((hm >= "0915" && hm <= "1130") || (hm >= "1300" && hm <= "1505"));
+  _tradingMemo = { min, val };
+  return val;
+}
+function ttl(tradingSec, offSec) { return inTrading() ? tradingSec : offSec; }
+function tb() { return inTrading() ? "1" : "0"; }
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const statsResp = await handleStats(request, env, url, ctx);
-    if (statsResp) return statsResp;
+    if (!url.pathname.startsWith("/api/") || url.pathname.startsWith("/api/stats/")) {
+      const statsResp = await handleStats(request, env, url, ctx);
+      if (statsResp) return statsResp;
+    }
     if (url.pathname === "/api/hot-sources") {
       if (request.method !== "GET") return json({ error: "只支持 GET 请求" }, 405);
       return proxy(request, ctx, {
         upstream: HOT_UPSTREAM,
         referer: "https://ashareradar.com/?tab=hot",
-        cacheSeconds: 15,
-        staleSeconds: 30,
-        cachePath: "/api/hot-sources",
-        check: (data) =>
-          Array.isArray(data.sources) && data.sources.length
-            ? null
-            : "数据源返回空数据",
+        cacheSeconds: ttl(15, 300),
+        staleSeconds: 60,
+        cachePath: "/api/hot-sources?tb=" + tb(),
+        checkText: (t) => /"sources"\s*:\s*\[\s*\{/.test(t) ? null : "数据源返回空数据",
       });
     }
     if (url.pathname === "/api/hot-money-radar") {
@@ -49,11 +66,11 @@ export default {
       return proxy(request, ctx, {
         upstream: "https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
         referer: "https://quote.eastmoney.com/",
-        cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : ttl(60, 600),
         staleSeconds: isHistory ? 3600 : 120,
-        cachePath: "/api/ztpool?date=" + date,
-        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "涨停池没返回数据",
-        skipCache: (data) => !data.data.pool.length,
+        cachePath: "/api/ztpool?date=" + date + "&tb=" + tb(),
+        checkText: (t) => /"pool"\s*:\s*\[/.test(t) ? null : "涨停池没返回数据",
+        skipCacheText: (t) => /"pool"\s*:\s*\[\s*\]/.test(t),
       });
     }
     if (url.pathname === "/api/zbpool") {
@@ -64,11 +81,11 @@ export default {
       return proxy(request, ctx, {
         upstream: "https://push2ex.eastmoney.com/getTopicZBPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + date.replace(/-/g, ""),
         referer: "https://quote.eastmoney.com/",
-        cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : ttl(60, 600),
         staleSeconds: isHistory ? 3600 : 120,
-        cachePath: "/api/zbpool?date=" + date,
-        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "炸板池没返回数据",
-        skipCache: (data) => !data.data.pool.length,
+        cachePath: "/api/zbpool?date=" + date + "&tb=" + tb(),
+        checkText: (t) => /"pool"\s*:\s*\[/.test(t) ? null : "炸板池没返回数据",
+        skipCacheText: (t) => /"pool"\s*:\s*\[\s*\]/.test(t),
       });
     }
     if (url.pathname === "/api/dtpool") {
@@ -79,11 +96,11 @@ export default {
       return proxy(request, ctx, {
         upstream: "https://push2ex.eastmoney.com/getTopicDTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fund%3Aasc&date=" + date.replace(/-/g, ""),
         referer: "https://quote.eastmoney.com/",
-        cacheSeconds: isHistory ? 7 * 24 * 3600 : 60,
+        cacheSeconds: isHistory ? 7 * 24 * 3600 : ttl(60, 600),
         staleSeconds: isHistory ? 3600 : 120,
-        cachePath: "/api/dtpool?date=" + date,
-        check: (data) => data && data.data && Array.isArray(data.data.pool) ? null : "跌停池没返回数据",
-        skipCache: (data) => !data.data.pool.length,
+        cachePath: "/api/dtpool?date=" + date + "&tb=" + tb(),
+        checkText: (t) => /"pool"\s*:\s*\[/.test(t) ? null : "跌停池没返回数据",
+        skipCacheText: (t) => /"pool"\s*:\s*\[\s*\]/.test(t),
       });
     }
     if (url.pathname === "/api/market") {
@@ -99,11 +116,11 @@ export default {
       return proxy(request, ctx, {
         upstream: "https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&fields=f2,f3,f6,f8,f12,f14,f15,f16,f17,f18,f62,f184&secids=" + secids,
         referer: "https://quote.eastmoney.com/",
-        cacheSeconds: 60,
+        cacheSeconds: ttl(60, 600),
         staleSeconds: 120,
-        cachePath: "/api/quotes?codes=" + codes.slice().sort().join(","),
-        check: (data) => data && data.data && Array.isArray(data.data.diff) ? null : "行情没返回数据",
-        skipCache: (data) => !data.data.diff.length,
+        cachePath: "/api/quotes?codes=" + codes.slice().sort().join(",") + "&tb=" + tb(),
+        checkText: (t) => /"diff"\s*:\s*\[/.test(t) ? null : "行情没返回数据",
+        skipCacheText: (t) => /"diff"\s*:\s*\[\s*\]/.test(t),
       });
     }
     if (url.pathname === "/api/zt-reason") {
@@ -128,12 +145,11 @@ export default {
         upstream: YIDONG_BASE + method,
         // 上游接口按 UA 过滤，浏览器 UA 返回空数据，必须带 App 的 UA
         ua: "okhttp/3.12.0",
-        cacheSeconds: 30,
+        cacheSeconds: ttl(30, 300),
         staleSeconds: 60,
-        cachePath: "/api/yidong?type=" + type,
-        check: (data) =>
-          Array.isArray(data.List) ? null : "数据源返回的异动数据不完整",
-        skipCache: (data) => !data.List.length,
+        cachePath: "/api/yidong?type=" + type + "&tb=" + tb(),
+        checkText: (t) => /"List"\s*:\s*\[/.test(t) ? null : "数据源返回的异动数据不完整",
+        skipCacheText: (t) => /"List"\s*:\s*\[\s*\]/.test(t),
       });
     }
     if (url.pathname === "/api/plates") {
@@ -214,7 +230,7 @@ async function handleFengxiang(request, ctx, date) {
   const today = shanghaiToday().replace(/-/g, "");
   if (date && date > today) return json({ error: "不能看未来日期" }, 400);
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/fengxiang?date=" + (date || "latest") + "&d=" + today, request.url), request);
+  const cacheKey = new Request(new URL("/api/fengxiang?date=" + (date || "latest") + "&d=" + today + "&tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
@@ -278,7 +294,7 @@ async function handleFengxiang(request, ctx, date) {
   });
   const total = tabs.reduce((a, t) => a + t.stocks.length, 0);
   const isLatest = days.length ? cur === days[days.length - 1] : cur === today;
-  const cacheSeconds = isLatest ? 30 : 600;
+  const cacheSeconds = isLatest ? ttl(30, 600) : 600;
   const resp = new Response(JSON.stringify({ date: cur, days, tabs, total }), {
     status: 200,
     headers: { "Content-Type": "application/json; charset=utf-8",
@@ -297,7 +313,7 @@ async function handleTidui(request, ctx, date) {
   const today = shanghaiToday().replace(/-/g, "");
   if (date && date > today) return json({ error: "不能看未来日期" }, 400);
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/tidui?date=" + (date || "latest") + "&d=" + today, request.url), request);
+  const cacheKey = new Request(new URL("/api/tidui?date=" + (date || "latest") + "&d=" + today + "&tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
@@ -393,7 +409,7 @@ async function handleTidui(request, ctx, date) {
     lianban: rows.length - tiers[4].stocks.length,
     maxH, zb: openTotal, damian: damian.length, cbb: cbb.length,
   };
-  const cacheSeconds = isLatestDay ? 10 : 600;
+  const cacheSeconds = isLatestDay ? ttl(15, 600) : 600;
   const resp = new Response(JSON.stringify({ date: cur, days, stats, tiers, cbb, reseal, damian,
     gaps: { cont: !contJ, cbb: !cbbJ, open: !openJ, damian: !ddJ } }), {
     status: 200,
@@ -401,7 +417,7 @@ async function handleTidui(request, ctx, date) {
       "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=30`,
       "X-Content-Type-Options": "nosniff" },
   });
-  if (rows.length && contJ && cbbJ && openJ && ddJ) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+  if (rows.length) ctx.waitUntil(cache.put(cacheKey, resp.clone())); // 子源缺失也缓存（gaps 已标注），否则3秒轮询反复全量聚合撞 CPU
   return resp;
 }
 
@@ -426,7 +442,7 @@ async function kxFetch(url, referer){
     headers: { "User-Agent": UA, Accept: "application/json, text/plain, */*",
       ...(referer ? { Referer: referer } : {}) },
     signal: AbortSignal.timeout(7000),
-    cf: { cacheTtl: 45, cacheEverything: true },
+    cf: { cacheTtl: ttl(45, 180), cacheEverything: true },
   });
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
@@ -486,7 +502,7 @@ async function kxAgg(){
 }
 async function handleKuaixun(request, ctx){
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/kuaixun", request.url), request);
+  const cacheKey = new Request(new URL("/api/kuaixun?tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const jobs = [
@@ -530,7 +546,8 @@ async function handleKuaixun(request, ctx){
   items.sort((a, b) => b.time - a.time);
   const resp = json({ items: items.slice(0, 300), sources,
     updated: new Date().toISOString() });
-  resp.headers.set("Cache-Control", "public, max-age=45, s-maxage=45, stale-while-revalidate=60");
+  const kxTtl = ttl(45, 180);
+  resp.headers.set("Cache-Control", `public, max-age=${kxTtl}, s-maxage=${kxTtl}, stale-while-revalidate=60`);
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
@@ -556,7 +573,7 @@ function shanghaiHHMM() {
 async function handlePlates(request, ctx, end) {
   const today = shanghaiToday();
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/plates?d=" + today + "&end=" + end, request.url), request);
+  const cacheKey = new Request(new URL("/api/plates?d=" + today + "&end=" + end + "&tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   let pages;
@@ -580,7 +597,7 @@ async function handlePlates(request, ctx, end) {
   const first = pages[0] || {};
   // 历史时点（比现在早 3 分钟以上）的累计值不会再变，长缓存；当前时点 60 秒
   const isHistoryPoint = end && end < shanghaiHHMM() && minutesOf(shanghaiHHMM()) - minutesOf(end) >= 3;
-  const cacheSeconds = isHistoryPoint ? 6 * 3600 : 60;
+  const cacheSeconds = isHistoryPoint ? 6 * 3600 : ttl(60, 600);
   const resp = new Response(JSON.stringify({
     day: Array.isArray(first.Day) ? first.Day[0] : today,
     max: first.Max || "",
@@ -602,7 +619,7 @@ async function handlePlates(request, ctx, end) {
 async function handlePlateMembers(request, ctx, plate, end) {
   const today = shanghaiToday();
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/plate-members?d=" + today + "&plate=" + plate + "&end=" + end, request.url), request);
+  const cacheKey = new Request(new URL("/api/plate-members?d=" + today + "&plate=" + plate + "&end=" + end + "&tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   let d;
@@ -628,7 +645,7 @@ async function handlePlateMembers(request, ctx, plate, end) {
     status: 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=60, s-maxage=60, stale-while-revalidate=120",
+      "Cache-Control": `public, max-age=${ttl(60, 600)}, s-maxage=${ttl(60, 600)}, stale-while-revalidate=120`,
       "X-Content-Type-Options": "nosniff",
     },
   });
@@ -647,7 +664,7 @@ function minutesOf(hhmm) {
 // 边缘缓存 60 秒；某一路拿不到回 null，页面标注，不编数
 async function handleMarket(request, ctx) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/market", request.url), request);
+  const cacheKey = new Request(new URL("/api/market?tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", "Accept-Language": "zh-CN,zh;q=0.9" };
@@ -698,13 +715,14 @@ async function handleMarket(request, ctx) {
   ]);
   if (!ths && !cls && !indices) return json({ error: "大盘情绪数据源暂时没返回" }, 502);
   const resp = json({ ths, cls, indices, breadth });
-  resp.headers.set("Cache-Control", "public, s-maxage=60, stale-while-revalidate=60");
+  const mTtl = ttl(60, 600);
+  resp.headers.set("Cache-Control", `public, max-age=${mTtl}, s-maxage=${mTtl}, stale-while-revalidate=60`);
   ctx.waitUntil(cache.put(cacheKey, resp.clone()));
   return resp;
 }
 async function handleZtReason(request, ctx, date) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL("/api/zt-reason?date=" + date, request.url), request);
+  const cacheKey = new Request(new URL("/api/zt-reason?date=" + date + "&tb=" + tb(), request.url), request);
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "https://data.10jqka.com.cn/" };
@@ -738,7 +756,7 @@ async function handleZtReason(request, ctx, date) {
   const resp = new Response(JSON.stringify({ date, map }), {
     status: 200,
     headers: { "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=" + (isHistory ? 7 * 24 * 3600 : 60) + ", s-maxage=" + (isHistory ? 7 * 24 * 3600 : 60),
+      "Cache-Control": "public, max-age=" + (isHistory ? 7 * 24 * 3600 : ttl(60, 600)) + ", s-maxage=" + (isHistory ? 7 * 24 * 3600 : ttl(60, 600)),
       "X-Content-Type-Options": "nosniff" },
   });
   if (Object.keys(map).length) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
@@ -796,11 +814,10 @@ async function handleLonghu(request, url, ctx) {
     cacheSeconds: isHistory ? 7 * 24 * 3600 : 3600,
     staleSeconds: isHistory ? 24 * 3600 : 3600,
     cachePath: "/api/hot-money-radar" + (date ? "?date=" + date : ""),
-    check: (data) =>
-      Array.isArray(data.stocks) ? null : "数据源返回的龙虎榜数据不完整",
+    checkText: (t) => /"stocks"\s*:\s*\[/.test(t) ? null : "数据源返回的龙虎榜数据不完整",
     // 这一天没数据（非交易日/未披露）时不缓存，免得把空结果钉死；
     // 当日游资 attributions 晚到为空时也不缓存，免得游资页签被钉死1小时
-    skipCache: (data) => !data.stocks.length || !(data.attributions || []).length,
+    skipCacheText: (t) => /"stocks"\s*:\s*\[\s*\]/.test(t) || !/"attributions"\s*:\s*\[\s*\{/.test(t),
   });
 }
 
@@ -831,17 +848,13 @@ async function proxy(request, ctx, opts) {
   if (!upstream.ok) {
     return json({ error: "数据源返回 HTTP " + upstream.status }, 502);
   }
+  // 不做全量 JSON.parse（大榜单解析是 CPU 大头），只用文本特征校验后原样透传
   const body = await upstream.text();
-  let data;
-  try {
-    data = JSON.parse(body);
-  } catch {
-    return json({ error: "数据源返回的不是有效数据" }, 502);
-  }
-  const problem = opts.check ? opts.check(data) : null;
+  if (!body || body[0] !== "{") return json({ error: "数据源返回的不是有效数据" }, 502);
+  const problem = opts.checkText ? opts.checkText(body) : null;
   if (problem) return json({ error: problem }, 502);
 
-  const noCache = opts.skipCache && opts.skipCache(data);
+  const noCache = opts.skipCacheText && opts.skipCacheText(body);
   const resp = new Response(body, {
     status: 200,
     headers: {

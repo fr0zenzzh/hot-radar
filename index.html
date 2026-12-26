@@ -932,7 +932,7 @@ function compositeRank(boards){
   return list;
 }
 async function fetchJSON(url){
-  const r = await fetch(url, { cache:"no-store" });
+  const r = await fetch(url); // 尊重接口 Cache-Control，浏览器缓存吸收高频轮询，少打 Worker
   let j = null;
   try { j = await r.json(); } catch(e){}
   if (!r.ok) throw new Error((j && j.error) || ("HTTP " + r.status));
@@ -2990,8 +2990,11 @@ wrapKeepScroll("renderQingxu", "qingxuPage");
 let lastInteract = 0;
 document.addEventListener("scroll", () => { lastInteract = Date.now(); }, {capture:true, passive:true});
 document.addEventListener("touchmove", () => { lastInteract = Date.now(); }, {passive:true});
+let autoTickN = 0;
 function autoTick(){
   if (Date.now() - lastInteract < 4000) return;
+  // 非交易时段降频：每10轮（约5分钟）刷一次，快讯语音后台除外
+  if (!fxInTrading() && !(kxVoice && kxBg) && (++autoTickN % 10 !== 0)) return;
   refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); if (currentTab === "kuaixun" || (kxVoice && kxBg)) loadKuaixun(true);
 }
 
