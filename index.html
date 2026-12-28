@@ -2379,7 +2379,7 @@ function renderKuaixun(){
 // ---- 情绪风向股（按截图结构自己实现：四栏风向标 + 日期切换 + 导出CSV）----
 const FX_COLORS = { "高位股":"#e11d48", "前期高位":"#7c3aed", "板块龙头":"#0d9488", "异动股":"#ea580c" };
 let FX = null, fxLoading = false, fxTimer = null;
-let fxInterval = Number(localStorage.getItem("fxInterval")) || 3;
+let fxInterval = Math.max(15, Number(localStorage.getItem("fxInterval")) || 15);
 const fxSort = {}; // 分类名 -> {col, dir}，默认涨幅降序
 function fxDateLabel(d){
   const dt = new Date(Date.UTC(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8)));
@@ -2712,7 +2712,7 @@ function tdSchedule(){
     if (TD.date !== TD.days[TD.days.length-1]) return;
     if (!fxInTrading()) return;
     loadTidui(TD.date, true);
-  }, 3000);
+  }, 15000);
 }
 async function loadTidui(date, force){
   if (tdLoading) return;
@@ -3000,10 +3000,10 @@ function autoTick(){
 
 refresh(false);
 try{ const _t=sessionStorage.getItem("radar-tab"); if(_t && _t!=="hot"){ sessionStorage.removeItem("radar-tab"); showTab(_t); } }catch(e){}
-let timer = setInterval(autoTick, 30000);
+let timer = setInterval(autoTick, 60000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (!(kxVoice && kxBg)) clearInterval(timer); }
-  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); if (currentTab === "kuaixun" || (kxVoice && kxBg)) loadKuaixun(true); timer = setInterval(autoTick, 30000); }
+  else { refresh(false); if (currentTab === "yidong") loadYidong(true); if (currentTab === "lianban") loadLianban(true); if (currentTab === "zuori") loadZuori(true); if (currentTab === "qingxu") loadQingxu(true); if (currentTab === "bankuan") loadBankuan(true); if (currentTab === "kuaixun" || (kxVoice && kxBg)) loadKuaixun(true); timer = setInterval(autoTick, 60000); }
 });
 </script>
 </body>
