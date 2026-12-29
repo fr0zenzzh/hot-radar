@@ -322,7 +322,8 @@ async function handleTidui(request, ctx, date) {
   // 冲板/大面两个可选源失败就把整页拖满30秒。核心源8秒重试一次，
   // 可选源只试一次4秒，失败标 gaps 先返回梯队主体，不拖整页。
   const getJsonOnce = async (u, h, ms) => {
-    const r = await fetch(u, { headers: h || headers, signal: AbortSignal.timeout(ms || 8000), cf: { cacheTtl: 60, cacheEverything: true } });
+    // 不带 cf 上游缓存：本接口已有60秒边缘缓存，上游缓存会把偶发错误/慢响应钉住
+    const r = await fetch(u, { headers: h || headers, signal: AbortSignal.timeout(ms || 8000) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
@@ -363,7 +364,7 @@ async function handleTidui(request, ctx, date) {
     "&cate=limit_up&sort_field=max_drawdown&sort_dir=asc&page=1&size=200&date=" + cur;
   const [poolJ, contJ, cbbJ, openJ, ddJ] = await Promise.all([
     getJson(B + "limit_up_pool?page=1&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(e => ({ __err: e })),
-    getJson(B + "continuous_limit_up?filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
+    getJsonOnce(B + "continuous_limit_up?filter=HS,GEM2STAR&date=" + dParam, null, 6000).catch(() => null),
     getOptional(B + "limit_up?page=1&limit=200&field=" + CBB_F + "&filter=HS,GEM2STAR&order_field=199112&order_type=0&date=" + dParam),
     getOptional(B + "open_limit_pool?page=1&limit=50&field=" + OPEN_F + "&filter=HS,GEM2STAR&date=" + dParam),
     getOptional(ddUrl, { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "http://wzslinker.top/" }),
