@@ -363,19 +363,42 @@ async function handleTidui(request, ctx, date) {
   const ddUrl = "http://wzslinker.top/companys/api-proxy.php?type=ext&endpoint=ths_drawdown_stocks" +
     "&cate=limit_up&sort_field=max_drawdown&sort_dir=asc&page=1&size=200&date=" + cur;
   const [poolJ, contJ, cbbJ, openJ, ddJ] = await Promise.all([
-    getJson(B + "limit_up_pool?page=1&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(e => ({ __err: e })),
+    getJsonOnce(B + "limit_up_pool?page=1&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam, null, 6000).catch(e => ({ __err: e })),
     getJsonOnce(B + "continuous_limit_up?filter=HS,GEM2STAR&date=" + dParam, null, 6000).catch(() => null),
     getOptional(B + "limit_up?page=1&limit=200&field=" + CBB_F + "&filter=HS,GEM2STAR&order_field=199112&order_type=0&date=" + dParam),
     getOptional(B + "open_limit_pool?page=1&limit=50&field=" + OPEN_F + "&filter=HS,GEM2STAR&date=" + dParam),
     getOptional(ddUrl, { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "http://wzslinker.top/" }),
   ]);
-  if (poolJ && poolJ.__err) return json({ error: "连板梯队数据源连接失败：" + (poolJ.__err.message || poolJ.__err) }, 502);
   let pool = poolJ && poolJ.data && Array.isArray(poolJ.data.info) ? poolJ.data.info : null;
   if (pool && poolJ.data.page && Number(poolJ.data.page.total) > pool.length) {
-    const p2 = await getJson(B + "limit_up_pool?page=2&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(() => null);
+    const p2 = await getJsonOnce(B + "limit_up_pool?page=2&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam, null, 6000).catch(() => null);
     if (p2 && p2.data && Array.isArray(p2.data.info)) pool = pool.concat(p2.data.info);
   }
-  if (!pool) return json({ error: "连板梯队数据源没返回数据" + (poolJ && poolJ.status_msg ? "：" + poolJ.status_msg : "") }, 502);
+  // 同花顺从云端出口间歇超时（2026-12-29 实测）：核心池失败时用东财涨停池兜底，
+  // lbc=连板数、fund=封单额、zbc=炸板次数、fbt/lbt=首末封时间，梯队口径一致。
+  let emRows = null;
+  if (!pool) {
+    const emJ = await getJsonOnce("https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10000&sort=fbt%3Aasc&date=" + cur,
+      { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "https://quote.eastmoney.com/" }, 6000).catch(() => null);
+    const emPool = emJ && emJ.data && Array.isArray(emJ.data.pool) ? emJ.data.pool : null;
+    if (emPool) {
+      const tsOf = (v) => {
+        const s = String(v || "").padStart(6, "0");
+        const t = Date.parse(cur.slice(0, 4) + "-" + cur.slice(4, 6) + "-" + cur.slice(6, 8) +
+          "T" + s.slice(0, 2) + ":" + s.slice(2, 4) + ":" + s.slice(4, 6) + "+08:00");
+        return isFinite(t) ? Math.floor(t / 1000) : null;
+      };
+      emRows = emPool.map(s => ({
+        code: String(s.c || ""), name: String(s.n || ""),
+        price: numOrNull(s.p) != null ? s.p / 1000 : null, change: numOrNull(s.zdp),
+        orderAmount: numOrNull(s.fund), firstTime: tsOf(s.fbt), lastTime: tsOf(s.lbt),
+        reason: String(s.hybk || ""), openNum: numOrNull(s.zbc),
+        highDays: "", boardType: "", height: Number(s.lbc) || 1,
+      })).filter(s => /^\d{6}$/.test(s.code) && (s.change ?? 0) > -50);
+    }
+  }
+  if (!pool && !emRows) return json({ error: "连板梯队数据源连接失败：" +
+    ((poolJ && poolJ.__err && (poolJ.__err.message || poolJ.__err)) || (poolJ && poolJ.status_msg) || "没返回数据") }, 502);
   const heightOf = {};
   let maxH = 0;
   if (contJ && Array.isArray(contJ.data)) for (const g of contJ.data) {
@@ -392,7 +415,7 @@ async function handleTidui(request, ctx, date) {
     highDays: String(s.high_days || ""), boardType: String(s.limit_up_type || ""),
     height: heightOf[s.code] || 1,
   });
-  const rows = pool.map(row).filter(s => /^\d{6}$/.test(s.code));
+  const rows = emRows || pool.map(row).filter(s => /^\d{6}$/.test(s.code));
   if (!maxH) maxH = rows.reduce((a, s) => Math.max(a, s.height), 0);
   const byFirst = (a, b) => (a.firstTime ?? 1e18) - (b.firstTime ?? 1e18);
   const tiers = [
@@ -426,7 +449,7 @@ async function handleTidui(request, ctx, date) {
   };
   const cacheSeconds = isLatestDay ? ttl(60, 600) : 600;
   const resp = new Response(JSON.stringify({ date: cur, days, stats, tiers, cbb, reseal, damian,
-    gaps: { cont: !contJ, cbb: !cbbJ, open: !openJ, damian: !ddJ, calendar: !(dj && Array.isArray(dj.data) && dj.data.length) } }), {
+    gaps: { cont: !contJ, cbb: !cbbJ, open: !openJ, damian: !ddJ, poolFallback: !!emRows, calendar: !(dj && Array.isArray(dj.data) && dj.data.length) } }), {
     status: 200,
     headers: { "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=30`,
