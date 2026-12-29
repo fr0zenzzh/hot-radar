@@ -318,27 +318,41 @@ async function handleTidui(request, ctx, date) {
   if (hit) return hit;
   const headers = { "User-Agent": UA, Accept: "application/json, text/plain, */*",
     Referer: "https://data.10jqka.com.cn/" };
-  const getJsonOnce = async (u, h) => {
-    const r = await fetch(u, { headers: h || headers, signal: AbortSignal.timeout(15000), cf: { cacheTtl: 60, cacheEverything: true } });
+  // 超时分级（2026-12-29 修复刷不出来）：此前每个子源15秒超时+重试一次，
+  // 冲板/大面两个可选源失败就把整页拖满30秒。核心源8秒重试一次，
+  // 可选源只试一次4秒，失败标 gaps 先返回梯队主体，不拖整页。
+  const getJsonOnce = async (u, h, ms) => {
+    const r = await fetch(u, { headers: h || headers, signal: AbortSignal.timeout(ms || 8000), cf: { cacheTtl: 60, cacheEverything: true } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   };
-  const getJson = async (u, h) => { // 上游偶发520，重试一次
-    try { return await getJsonOnce(u, h); } catch (e) { return getJsonOnce(u, h); }
+  const getJson = async (u, h) => { // 核心源上游偶发520，重试一次
+    try { return await getJsonOnce(u, h, 8000); } catch (e) { return getJsonOnce(u, h, 8000); }
   };
+  const getOptional = (u, h) => getJsonOnce(u, h, 4000).catch(() => null);
   const start = new Date(Date.now() - 45 * 86400000);
   const startStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
     year: "numeric", month: "2-digit", day: "2-digit" }).format(start).replace(/-/g, "");
-  const dj = await getJson("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/").catch(() => null);
-  const days = dj && Array.isArray(dj.data) ? dj.data.filter(d => /^\d{8}$/.test(d) && d <= today) : [];
+  const dj = await getJsonOnce("https://dsfwt.10jqka.com.cn/bidding/api/tradingday/startdate/" + startStr + "/", null, 6000).catch(() => null);
+  let days = dj && Array.isArray(dj.data) ? dj.data.filter(d => /^\d{8}$/.test(d) && d <= today) : [];
   let cur = date;
   if (!cur) {
-    if (!days.length) return json({ error: "交易日历暂时没返回" }, 502);
-    cur = days[days.length - 1];
-    if (cur === today && days.length > 1 && shanghaiHHMM() < "0915") cur = days[days.length - 2];
+    if (!days.length) {
+      // 日历单次取不到时按工作日兜底先出数据（节假日可能为空，gaps.calendar 标注），不整页502
+      const d = new Date(shanghaiToday() + "T12:00:00+08:00");
+      if (shanghaiHHMM() < "0915") d.setDate(d.getDate() - 1);
+      while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+      cur = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai",
+        year: "numeric", month: "2-digit", day: "2-digit" }).format(d).replace(/-/g, "");
+      days = [cur];
+    } else {
+      cur = days[days.length - 1];
+      if (cur === today && days.length > 1 && shanghaiHHMM() < "0915") cur = days[days.length - 2];
+    }
   } else if (days.length && !days.includes(cur)) {
     return json({ error: cur + " 不是交易日（或超出近45天可查范围）" }, 400);
   }
+  if (!days.length) days = [cur];
   const isLatestDay = days.length ? cur === days[days.length - 1] : cur === today;
   const dParam = isLatestDay && cur === today ? "" : cur;
   const B = "https://data.10jqka.com.cn/dataapi/limit_up/";
@@ -350,9 +364,9 @@ async function handleTidui(request, ctx, date) {
   const [poolJ, contJ, cbbJ, openJ, ddJ] = await Promise.all([
     getJson(B + "limit_up_pool?page=1&limit=200&field=" + POOL_F + "&filter=HS,GEM2STAR&order_field=330323&order_type=1&date=" + dParam).catch(e => ({ __err: e })),
     getJson(B + "continuous_limit_up?filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
-    getJson(B + "limit_up?page=1&limit=200&field=" + CBB_F + "&filter=HS,GEM2STAR&order_field=199112&order_type=0&date=" + dParam).catch(() => null),
-    getJson(B + "open_limit_pool?page=1&limit=50&field=" + OPEN_F + "&filter=HS,GEM2STAR&date=" + dParam).catch(() => null),
-    getJson(ddUrl, { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "http://wzslinker.top/" }).catch(() => null),
+    getOptional(B + "limit_up?page=1&limit=200&field=" + CBB_F + "&filter=HS,GEM2STAR&order_field=199112&order_type=0&date=" + dParam),
+    getOptional(B + "open_limit_pool?page=1&limit=50&field=" + OPEN_F + "&filter=HS,GEM2STAR&date=" + dParam),
+    getOptional(ddUrl, { "User-Agent": UA, Accept: "application/json, text/plain, */*", Referer: "http://wzslinker.top/" }),
   ]);
   if (poolJ && poolJ.__err) return json({ error: "连板梯队数据源连接失败：" + (poolJ.__err.message || poolJ.__err) }, 502);
   let pool = poolJ && poolJ.data && Array.isArray(poolJ.data.info) ? poolJ.data.info : null;
@@ -411,7 +425,7 @@ async function handleTidui(request, ctx, date) {
   };
   const cacheSeconds = isLatestDay ? ttl(60, 600) : 600;
   const resp = new Response(JSON.stringify({ date: cur, days, stats, tiers, cbb, reseal, damian,
-    gaps: { cont: !contJ, cbb: !cbbJ, open: !openJ, damian: !ddJ } }), {
+    gaps: { cont: !contJ, cbb: !cbbJ, open: !openJ, damian: !ddJ, calendar: !(dj && Array.isArray(dj.data) && dj.data.length) } }), {
     status: 200,
     headers: { "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}, stale-while-revalidate=30`,
